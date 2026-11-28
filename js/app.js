@@ -171,19 +171,37 @@ async function switchDimension(targetKey, { fromTV = false, story = '' } = {}) {
   if (story) showStory(story);
 }
 
+let starting = false;
+
 function startGame() {
-  if (started) return;
-  started = true;
-  playSfx('chime', { volume: 0.4 });
-  titleScreen.classList.add('fade-out');
-  setTimeout(() => { titleScreen.hidden = true; }, 650);
-  document.getElementById('hud-top').hidden = false;
-  document.getElementById('bottom-hud').hidden = false;
-  updateHudForDim('house');
-  showStory('A quiet little house. Walk toward the front door.');
+  if (started || starting) return;
+  starting = true;
+
+  // Slowly zoom straight into the CRT TV letter 'E'
+  titleScreen.classList.add('zooming');
+
+  // Crackling analog CRT static as the glass fills the screen
+  setTimeout(() => {
+    titleScreen.classList.add('crackling');
+    playSfx('crtCrackle', { volume: 0.52, pitchVar: 0 });
+  }, 1150);
+
+  // Fade cleanly into Dimension I: The 2D Pixel House!
+  setTimeout(() => {
+    started = true;
+    titleScreen.classList.add('fade-out');
+    document.getElementById('hud-top').hidden = false;
+    document.getElementById('bottom-hud').hidden = false;
+    updateHudForDim('house');
+    showStory('A quiet little house. Walk toward the front door.');
+  }, 2050);
+
+  setTimeout(() => {
+    titleScreen.hidden = true;
+  }, 2750);
 }
 
-document.getElementById('btn-start').addEventListener('click', startGame);
+titleScreen.addEventListener('click', startGame);
 
 function toggleChaptersModal(force) {
   const show = typeof force === 'boolean' ? force : chaptersModal.hidden;

@@ -11,6 +11,7 @@ const FILES = {
   door: 'audio/door.mp3',
   shift: 'audio/shift.mp3',
   chime: 'audio/chime.mp3',
+  crtCrackle: 'audio/crt_crackle.mp3',
 };
 
 const pools = new Map();

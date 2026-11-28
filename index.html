@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=1" />
+  <link rel="stylesheet" href="css/style.css?v=2" />
   <script type="importmap">
     {
       "imports": {
@@ -50,14 +50,12 @@
       <div class="controls-hint" id="controls-hint">A / D Move · E Interact</div>
     </div>
 
-    <!-- Atmospheric Title Screen Overlay -->
-    <div class="title-screen" id="title-screen">
-      <div class="title-inner">
-        <p class="title-eyebrow">A JOURNEY ACROSS DIMENSIONS</p>
-        <h1 class="title-word">Perspective</h1>
-        <p class="title-sub">Start inside a quiet pixel house. Step through the door.</p>
-        <button type="button" class="start-btn" id="btn-start">Begin</button>
+    <!-- Pure Black Minimalist Title Screen — ONLY the PERSPECTIVE logo -->
+    <div class="title-screen" id="title-screen" role="button" tabindex="0" aria-label="Perspective">
+      <div class="title-zoom-wrap" id="title-zoom-wrap">
+        <img src="assets/title-logo.jpg" alt="PERSPECTIVE" class="title-logo-img" draggable="false" />
       </div>
+      <div class="crt-static-veil" id="crt-static-veil"></div>
     </div>
 
     <!-- Dimension Selector / Pause Overlay (Tab or Dimensions button) -->
@@ -94,6 +92,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=1"></script>
+  <script type="module" src="js/app.js?v=2"></script>
 </body>
 </html>

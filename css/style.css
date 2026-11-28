@@ -212,17 +212,18 @@ html, body {
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
 }
 
-/* Title Screen */
+/* Pure Black Title Screen — ONLY the PERSPECTIVE logo, click to zoom into the CRT TV! */
 .title-screen {
   position: fixed;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 50% 45%, rgba(12, 12, 16, 0.55), rgba(8, 8, 11, 0.88));
-  backdrop-filter: blur(4px);
+  background: #060608;
   z-index: 40;
-  transition: opacity 0.6s ease;
+  cursor: pointer;
+  overflow: hidden;
+  transition: opacity 0.65s ease;
 }
 
 .title-screen.fade-out {
@@ -230,54 +231,56 @@ html, body {
   pointer-events: none;
 }
 
-.title-inner {
-  text-align: center;
-  padding: 28px;
+.title-zoom-wrap {
+  width: min(94vw, 1320px);
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Exact center of the glowing CRT TV 'E' letter inside title-logo.jpg */
+  transform-origin: 19% 50%;
+  transform: scale(1);
+  transition: transform 2.1s cubic-bezier(0.42, 0, 0.18, 1), filter 2.1s ease;
 }
 
-.title-eyebrow {
-  margin: 0 0 12px;
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  letter-spacing: 0.28em;
-  color: #e8c783;
+.title-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  mix-blend-mode: lighten;
 }
 
-.title-word {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: clamp(3.6rem, 9vw, 6.4rem);
-  font-weight: 400;
-  letter-spacing: 0.04em;
-  line-height: 0.98;
-  color: #faf7f0;
+.title-screen.zooming .title-zoom-wrap {
+  transform: scale(15.5);
+  filter: brightness(1.35);
 }
 
-.title-sub {
-  margin: 16px 0 32px;
-  font-size: 0.98rem;
-  color: var(--ink-soft);
+.crt-static-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(220, 245, 232, 0.14) 0px,
+      rgba(220, 245, 232, 0.14) 2px,
+      rgba(10, 14, 12, 0.45) 2px,
+      rgba(10, 14, 12, 0.45) 4px
+    );
+  transition: opacity 0.45s ease;
 }
 
-.start-btn {
-  border: 1px solid rgba(244, 241, 234, 0.42);
-  background: rgba(250, 247, 240, 0.1);
-  color: #faf7f0;
-  font-family: var(--font-sans);
-  font-size: 0.92rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  padding: 13px 38px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+.title-screen.crackling .crt-static-veil {
+  opacity: 1;
+  animation: crtFlicker 0.09s steps(2) infinite;
 }
 
-.start-btn:hover {
-  background: #faf7f0;
-  color: #121216;
-  transform: translateY(-2px);
+@keyframes crtFlicker {
+  0%   { background-color: rgba(215, 240, 226, 0.18); transform: translateY(0px); }
+  50%  { background-color: rgba(235, 250, 242, 0.36); transform: translateY(1px); }
+  100% { background-color: rgba(190, 225, 208, 0.12); transform: translateY(-1px); }
 }
 
 /* Dimensions Selector Modal */
