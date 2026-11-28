@@ -1,31 +1,40 @@
 /* ==========================================================================
-   app.js — Perspective Master Controller (ZERO-CUT Seamless Perspective Shifts)
-   Orchestrates the 5-Act Surreal Perspective Journey:
-     Title -> Live 2D Pixel House ALREADY playing inside CRT TV 'E' -> Zoom straight in
-     I     -> Open 2D front door reveals LIVE 3D Street -> Zoom straight through doorway
-     II    -> Real house porch -> Open street -> Table -> Lone mountaintop photograph
-     III   -> Photograph fills entire frame -> Melts into live gravelly Mountaintop ->
-              Parachute first -> Goggles -> Corner lens white reflection floods screen
-     IV    -> Pure white dissolves into close-up white Lab Coat -> Camera pulls back ->
-              Put on Lab Coat -> Advanced Microscope -> Eyepiece iris closes smoothly
-     V     -> Live Atom inside lens -> Glass cracks & shatters -> Fall onto Electron!
+   app.js — Perspective Master Controller (6-Act Linear Zero-Cut Journey)
+     Title -> Live 2D Pixel House inside CRT TV 'E' -> Zoom straight in
+     I     -> The House       (2D Pixel Art -> open doorway shows live 3D Street)
+     II    -> The Street      (Real 3D house -> long street -> table with Blueprint)
+     III   -> The Blueprint   (Pull up Blueprint -> crinkled top-down drafting world
+                               -> slide wall B-2 -> pinned Mountaintop Photograph)
+     IV    -> The Mountaintop (Photograph fills frame -> gravelly 360° alpine summit
+                               -> Parachute first -> Goggles -> corner whiteout)
+     V     -> The Laboratory  (Whiteout clears on Lab Coat -> pull back ->
+                               put on Lab Coat -> Advanced Microscope)
+     VI    -> The Atom        (Eyepiece iris closes -> glass cracks & shatters ->
+                               fall onto orbiting Electron -> Roll Credits)
+   Mouse Lock: Always stays locked across transitions (never calls exitPointerLock!)
    ========================================================================== */
 
 import { PixelHouse } from './pixel-house.js';
+import { BlueprintDimension } from './blueprint-dim.js';
 import { World3D } from './world-3d.js';
 import { playSfx, setDimensionMusic, setMuted, isMuted } from './sfx.js';
 
+const stage = document.getElementById('stage');
 const canvas3d = document.getElementById('canvas-3d');
 const canvas2d = document.getElementById('canvas-2d');
 const ctx2d = canvas2d.getContext('2d');
 const titleTvCanvas = document.getElementById('title-tv-canvas');
 const titleTvCtx = titleTvCanvas ? titleTvCanvas.getContext('2d') : null;
 const crtFrame = document.getElementById('crt-frame-overlay');
+const blueprintPortal = document.getElementById('blueprint-portal');
+const bpPortalCanvas = document.getElementById('blueprint-portal-canvas');
+const bpPortalCtx = bpPortalCanvas ? bpPortalCanvas.getContext('2d') : null;
 const photoPortal = document.getElementById('photo-portal');
 const gogglesOverlay = document.getElementById('goggles-overlay');
 const whiteVeil = document.getElementById('white-veil');
 const microscopeOverlay = document.getElementById('microscope-overlay');
-const veil = document.getElementById('transition-veil');
+const selectionEye = document.getElementById('selection-eye');
+const creditsOverlay = document.getElementById('credits-overlay');
 const crosshair = document.getElementById('crosshair');
 const storyEl = document.getElementById('story-line');
 const promptEl = document.getElementById('interact-prompt');
@@ -34,36 +43,35 @@ const dimNumEl = document.getElementById('dim-num');
 const dimNameEl = document.getElementById('dim-name');
 const gearPill = document.getElementById('gear-pill');
 const titleScreen = document.getElementById('title-screen');
-const chaptersModal = document.getElementById('chapters-modal');
 
 const DIMENSIONS = {
-  house:    { num: 'I',   name: 'The House',       mode: '2d', hint: 'A / D Move · E Interact · Tab Perspectives' },
-  street:   { num: 'II',  name: 'The Street',      mode: '3d', hint: 'WASD Move · Click/Drag Look · E Interact · Tab Perspectives' },
-  mountain: { num: 'III', name: 'The Mountaintop', mode: '3d', hint: 'WASD Walk to Edge · Click/Drag Look · E Interact' },
-  lab:      { num: 'IV',  name: 'The Laboratory',  mode: '3d', hint: 'WASD Move · Click/Drag Look · E Interact' },
-  atom:     { num: 'V',   name: 'The Atom',        mode: '3d', hint: 'WASD Walk the Electron · Click/Drag Look Around · Tab Perspectives' },
+  house:     { num: 'I',   name: 'The House',       mode: '2d', hint: 'A / D Move · E Interact' },
+  street:    { num: 'II',  name: 'The Street',      mode: '3d', hint: 'WASD Move · Mouse Look · E / Click Interact' },
+  blueprint: { num: 'III', name: 'The Blueprint',   mode: '2d', hint: 'WASD Move · E Interact' },
+  mountain:  { num: 'IV',  name: 'The Mountaintop', mode: '3d', hint: 'WASD Walk to Edge · Mouse Look · E / Click Interact' },
+  lab:       { num: 'V',   name: 'The Laboratory',  mode: '3d', hint: 'WASD Move · Mouse Look · E / Click Interact' },
+  atom:      { num: 'VI',  name: 'The Atom',        mode: '3d', hint: 'WASD Walk the Electron · Mouse Look' },
 };
 
 const pixelHouse = new PixelHouse();
+const blueprint = new BlueprintDimension();
 const world3d = new World3D(canvas3d);
 
 let started = false;
 let currentDim = 'house';
 let transitioning = false;
 let streetPreviewReady = false;
+let creditsRolling = false;
 let storyTimer = null;
 let lastBlitRect = { dx: 0, dy: 0, dw: 1280, dh: 720, scale: 4 };
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ==========================================================================
-   Input Manager (Keyboard + Pointer Lock Mouse Look + Drag Fallback)
+   Persistent Pointer Lock & Input Manager (Mouse ALWAYS stays locked!)
    ========================================================================== */
 const keys = new Set();
 let interactQueued = false;
-let draggingLook = false;
-let lastMouseX = 0;
-let lastMouseY = 0;
 
 const input = {
   has: (code) => keys.has(code),
@@ -74,18 +82,18 @@ const input = {
   },
 };
 
+function requestMouseLock() {
+  if (creditsRolling) return;
+  if (document.pointerLockElement === stage) return;
+  try {
+    const p = stage.requestPointerLock();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch (_) {}
+}
+
 window.addEventListener('keydown', (e) => {
   if (!started && (e.code === 'Space' || e.code === 'Enter')) {
     startGame();
-    return;
-  }
-  if (e.code === 'Tab') {
-    e.preventDefault();
-    if (started && !transitioning) toggleChaptersModal();
-    return;
-  }
-  if (e.code === 'Escape' && !chaptersModal.hidden) {
-    toggleChaptersModal(false);
     return;
   }
   if (e.code === 'KeyE' && !e.repeat) {
@@ -96,35 +104,36 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 
-canvas3d.addEventListener('pointerdown', (e) => {
-  if (!started || transitioning || !chaptersModal.hidden || DIMENSIONS[currentDim].mode !== '3d') return;
-  if (document.pointerLockElement === canvas3d) {
-    interactQueued = true;
+// Clicking anywhere on the stage locks the mouse (and interacts when already locked!)
+stage.addEventListener('pointerdown', (e) => {
+  if (!started || creditsRolling) return;
+  if (e.target.closest('button')) return;
+
+  if (document.pointerLockElement !== stage) {
+    requestMouseLock();
+    // Still allow immediate interaction if clicking in 3D while hovering an object
+    if (!transitioning && DIMENSIONS[currentDim].mode === '3d') {
+      interactQueued = true;
+    }
     return;
   }
-  draggingLook = true;
-  lastMouseX = e.clientX;
-  lastMouseY = e.clientY;
-  try { canvas3d.requestPointerLock(); } catch (_) {}
+
+  if (!transitioning) {
+    interactQueued = true;
+  }
 });
 
 window.addEventListener('pointermove', (e) => {
-  if (!started || !chaptersModal.hidden || DIMENSIONS[currentDim].mode !== '3d') return;
-  if (document.pointerLockElement === canvas3d) {
+  if (!started || creditsRolling || DIMENSIONS[currentDim].mode !== '3d') return;
+  if (document.pointerLockElement === stage) {
     world3d.rotateLook(e.movementX, e.movementY);
-  } else if (draggingLook) {
-    world3d.rotateLook(e.clientX - lastMouseX, e.clientY - lastMouseY);
-    lastMouseX = e.clientX;
-    lastMouseY = e.clientY;
   }
 });
 
-window.addEventListener('pointerup', () => { draggingLook = false; });
-
 /* ==========================================================================
-   HUD & Zero-Cut Perspective Transitions
+   HUD, Gray Animated Eye Outline & Zero-Cut Perspective Transitions
    ========================================================================== */
-function showStory(text, durationMs = 5000) {
+function showStory(text, durationMs = 5200) {
   clearTimeout(storyTimer);
   storyEl.textContent = text;
   storyEl.classList.add('visible');
@@ -146,61 +155,29 @@ function updateHudForDim(dimKey) {
   dimNumEl.textContent = info.num;
   dimNameEl.textContent = info.name;
   controlsHint.textContent = info.hint;
-  crosshair.hidden = info.mode !== '3d';
+  crosshair.hidden = info.mode !== '3d' || creditsRolling;
   canvas2d.hidden = info.mode !== '2d';
   canvas2d.style.opacity = info.mode === '2d' ? '1' : '0';
   crtFrame.classList.toggle('active', dimKey === 'house');
-
-  document.querySelectorAll('.chapter-item').forEach((btn) => {
-    btn.classList.toggle('current', btn.dataset.dim === dimKey);
-  });
 }
 
-function resetAllOverlays() {
-  canvas2d.classList.remove('door-zoom');
-  canvas2d.style.transformOrigin = '50% 50%';
-  photoPortal.classList.remove('visible', 'expand', 'melt');
-  gogglesOverlay.classList.remove('lift', 'glint');
-  whiteVeil.classList.remove('active', 'slow-clear');
-  microscopeOverlay.classList.remove('active', 'crack-1', 'crack-2', 'shatter');
-}
-
-/* Direct jump (Tab menu or Restart) */
-async function switchDimensionDirect(targetKey, story = '') {
-  if (transitioning) return;
-  transitioning = true;
-  interactQueued = false;
-  streetPreviewReady = false;
-  if (document.pointerLockElement) {
-    try { document.exitPointerLock(); } catch (_) {}
+function updateSelectionEye(targetScreen, active) {
+  if (!active || !targetScreen || transitioning || creditsRolling) {
+    selectionEye.classList.remove('active');
+    return;
   }
-
-  veil.classList.add('active');
-  await wait(450);
-
-  resetAllOverlays();
-  setGearBadge(null);
-  currentDim = targetKey;
-  if (targetKey === 'house') {
-    pixelHouse.reset();
-  } else {
-    world3d.enterDimension(targetKey, {});
-  }
-
-  updateHudForDim(targetKey);
-  setDimensionMusic(targetKey);
-  veil.classList.remove('active');
-  transitioning = false;
-
-  if (story) showStory(story);
+  const cx = Math.max(64, Math.min(window.innerWidth - 64, targetScreen.x));
+  const cy = Math.max(48, Math.min(window.innerHeight - 48, targetScreen.y));
+  selectionEye.style.left = `${cx.toFixed(1)}px`;
+  selectionEye.style.top = `${cy.toFixed(1)}px`;
+  selectionEye.classList.add('active');
 }
 
-/* ZERO-CUT Transition I -> II:
-   The live 3D Street is ALREADY visible through the open 2D doorway!
-   Zooming canvas-2d straight through the doorway opening steps you onto the porch with ZERO cut! */
+/* ZERO-CUT Transition I -> II: Zoom straight through the transparent open 2D doorway onto the 3D porch */
 async function transitionHouseToStreet() {
   if (transitioning) return;
   transitioning = true;
+  selectionEye.classList.remove('active');
   playSfx('shift', { volume: 0.36 });
 
   if (!streetPreviewReady) {
@@ -208,18 +185,15 @@ async function transitionHouseToStreet() {
     streetPreviewReady = true;
   }
 
-  // Lock transform-origin directly to the center of the open pixel doorway (x=212, y=97 in 256x160 space)
   const doorCenterX = lastBlitRect.dx + 212 * lastBlitRect.scale;
   const doorCenterY = lastBlitRect.dy + 97 * lastBlitRect.scale;
   canvas2d.style.transformOrigin = `${doorCenterX.toFixed(1)}px ${doorCenterY.toFixed(1)}px`;
 
-  // Activate 3D Street immediately behind the zooming doorway so the camera steps smoothly onto the porch!
   currentDim = 'street';
   setGearBadge(null);
   setDimensionMusic('street');
   crtFrame.classList.remove('active');
 
-  // Zoom straight through the open 2D doorway!
   canvas2d.classList.add('door-zoom');
   await wait(1480);
 
@@ -233,14 +207,45 @@ async function transitionHouseToStreet() {
   showStory('You step out onto the porch. Ahead, a long quiet street stretches toward a lone table.', 5800);
 }
 
-/* ZERO-CUT Transition II -> III:
-   Photograph rises and slowly fills the entire frame -> melts seamlessly into the live 3D Mountaintop */
-async function transitionStreetToMountain() {
+/* ZERO-CUT Transition II -> III: Pull up the Blueprint from the table -> unfolds to fill screen -> Crinkled Blueprint World */
+async function transitionStreetToBlueprint() {
   if (transitioning) return;
   transitioning = true;
-  if (document.pointerLockElement) {
-    try { document.exitPointerLock(); } catch (_) {}
+  selectionEye.classList.remove('active');
+
+  // Render live snapshot of the crinkled Blueprint onto the rising portal card
+  blueprint.reset();
+  if (bpPortalCtx) {
+    blueprint.render(bpPortalCtx, bpPortalCanvas.width, bpPortalCanvas.height);
   }
+
+  blueprintPortal.classList.remove('expand', 'melt');
+  blueprintPortal.classList.add('visible');
+  await wait(60);
+
+  playSfx('shift', { volume: 0.38 });
+  blueprintPortal.classList.add('expand');
+  await wait(2200);
+
+  // Swap seamlessly into the live interactive crinkled Blueprint!
+  currentDim = 'blueprint';
+  setGearBadge(null);
+  updateHudForDim('blueprint');
+  setDimensionMusic('blueprint');
+
+  blueprintPortal.classList.add('melt');
+  await wait(900);
+  blueprintPortal.classList.remove('visible', 'expand', 'melt');
+
+  transitioning = false;
+  showStory('The street flattens into crinkled blueprint paper. Slide partition B-2 to reach the pinned photograph.', 6000);
+}
+
+/* ZERO-CUT Transition III -> IV: Pinned Photograph lifts off the blueprint & fills frame -> Mountaintop */
+async function transitionBlueprintToMountain() {
+  if (transitioning) return;
+  transitioning = true;
+  selectionEye.classList.remove('active');
 
   photoPortal.classList.remove('expand', 'melt');
   photoPortal.classList.add('visible');
@@ -248,7 +253,7 @@ async function transitionStreetToMountain() {
 
   playSfx('shift', { volume: 0.42 });
   photoPortal.classList.add('expand');
-  setDimensionMusic('mountain'); // Subtle piano shifts to dramatic climax for this huge moment!
+  setDimensionMusic('mountain'); // Dramatic piano shift for huge perspective moment!
   await wait(2450);
 
   currentDim = 'mountain';
@@ -264,14 +269,11 @@ async function transitionStreetToMountain() {
   showStory('Loose gravel crunches beneath your boots. Walk to the cliff edge.', 5600);
 }
 
-/* ZERO-CUT Transition III -> IV:
-   Goggles lift -> Corner lens reflection blooms pure white -> Dissolves into close-up Lab Coat as camera pulls back */
+/* ZERO-CUT Transition IV -> V: Goggles corner lens reflection floods white -> Camera pulls back from Lab Coat */
 async function transitionMountainToLab() {
   if (transitioning) return;
   transitioning = true;
-  if (document.pointerLockElement) {
-    try { document.exitPointerLock(); } catch (_) {}
-  }
+  selectionEye.classList.remove('active');
 
   gogglesOverlay.classList.remove('glint');
   gogglesOverlay.classList.add('lift');
@@ -302,17 +304,12 @@ async function transitionMountainToLab() {
   showStory('The white light resolves into crisp cotton. Take the lab coat.', 5500);
 }
 
-/* ZERO-CUT Transition IV -> V:
-   Camera leans straight into microscope eyepiece -> Optical iris closes directly onto the live 3D Atom ->
-   Glass cracks twice -> Shatters open -> Fall straight onto orbiting Electron! */
+/* ZERO-CUT Transition V -> VI: Microscope eyepiece closes onto Atom -> Glass cracks & shatters -> Fall onto Electron! */
 async function transitionLabToAtom() {
   if (transitioning) return;
   transitioning = true;
-  if (document.pointerLockElement) {
-    try { document.exitPointerLock(); } catch (_) {}
-  }
+  selectionEye.classList.remove('active');
 
-  // Smoothly close the circular optical eyepiece iris right over the leaned-in camera (ZERO black cut!)
   crosshair.hidden = true;
   microscopeOverlay.classList.remove('crack-1', 'crack-2', 'shatter');
   microscopeOverlay.classList.add('active');
@@ -323,15 +320,13 @@ async function transitionLabToAtom() {
   world3d.enterDimension('atom', { fromMicroscope: true });
   updateHudForDim('atom');
   crosshair.hidden = true;
-  setDimensionMusic('atom'); // Dramatic piano swell as you peer into the atomic world!
+  setDimensionMusic('atom'); // Dramatic piano swell as you peer into the Atom!
   showStory('Deep beneath the lens, a single atom spins in silence.', 3200);
 
-  // First glass fracture
   await wait(2000);
   playSfx('glassCrack', { volume: 0.72, pitchVar: 0.02 });
   microscopeOverlay.classList.add('crack-1');
 
-  // Second spiderweb fracture -> shatter open -> plummet onto the orbiting electron!
   await wait(720);
   playSfx('glassCrack', { volume: 0.85, pitchVar: 0.08 });
   microscopeOverlay.classList.add('crack-2');
@@ -345,14 +340,27 @@ async function transitionLabToAtom() {
   microscopeOverlay.classList.remove('active', 'crack-1', 'crack-2', 'shatter');
 }
 
+/* End Credits Roll over the live orbiting Atom! */
+function rollEndCredits() {
+  if (creditsRolling) return;
+  creditsRolling = true;
+  crosshair.hidden = true;
+  selectionEye.classList.remove('active');
+  document.getElementById('bottom-hud').hidden = true;
+  creditsOverlay.classList.add('rolling');
+}
+
 /* ==========================================================================
-   ZERO-CUT Title Screen Start (Live Pixel House is ALREADY inside CRT TV 'E'!)
+   ZERO-CUT Title Screen Start (Locks mouse immediately & zooms into live CRT TV!)
    ========================================================================== */
 let starting = false;
 
 function startGame() {
   if (started || starting) return;
   starting = true;
+
+  // Lock mouse right on the opening click so it stays locked through every transition!
+  requestMouseLock();
 
   const wrap = document.getElementById('title-zoom-wrap');
   const tvEl = document.getElementById('title-crt-e');
@@ -364,7 +372,6 @@ function startGame() {
     wrap.style.transformOrigin = `${ox.toFixed(2)}% ${oy.toFixed(2)}%`;
   }
 
-  // Start subtle felt piano gently as you enter the TV
   setDimensionMusic('house');
   titleScreen.classList.add('zooming');
 
@@ -373,7 +380,6 @@ function startGame() {
     playSfx('crtCrackle', { volume: 0.44, pitchVar: 0 });
   }, 1100);
 
-  // Seamless dissolve from the zoomed-in live TV screen directly into the full-screen 2D Pixel House!
   setTimeout(() => {
     started = true;
     titleScreen.classList.add('fade-out');
@@ -390,37 +396,8 @@ function startGame() {
 
 titleScreen.addEventListener('click', startGame);
 
-/* ==========================================================================
-   Perspectives Modal & Mute Button
-   ========================================================================== */
-function toggleChaptersModal(force) {
-  const show = typeof force === 'boolean' ? force : chaptersModal.hidden;
-  chaptersModal.hidden = !show;
-  playSfx('click', { volume: 0.28 });
-  if (show && document.pointerLockElement) {
-    try { document.exitPointerLock(); } catch (_) {}
-  }
-}
-
-document.getElementById('btn-chapters').addEventListener('click', () => toggleChaptersModal(true));
-document.getElementById('btn-close-chapters').addEventListener('click', () => toggleChaptersModal(false));
-
-document.querySelectorAll('.chapter-item').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const dim = btn.dataset.dim;
-    toggleChaptersModal(false);
-    const intros = {
-      house: 'Inside the quiet pixel house. Walk toward the front door.',
-      street: 'A real house behind you, a long open street ahead, and a lone table.',
-      mountain: 'High on the gravelly summit. Parachute first, then goggles.',
-      lab: 'A sunlit research lab. Put on the lab coat, then look into the microscope.',
-      atom: 'Standing on an orbiting electron as the nucleus glows across the void.',
-    };
-    switchDimensionDirect(dim, intros[dim] || '');
-  });
-});
-
-document.getElementById('btn-mute').addEventListener('click', () => {
+document.getElementById('btn-mute').addEventListener('click', (e) => {
+  e.stopPropagation();
   setMuted(!isMuted());
   document.getElementById('btn-mute').textContent = isMuted() ? '🔇' : '🔊';
 });
@@ -439,8 +416,6 @@ function blitPixelHouse() {
   const W = canvas2d.width;
   const H = canvas2d.height;
   ctx2d.imageSmoothingEnabled = false;
-
-  // Clear entire canvas so transparent doorway pixels reveal canvas-3d underneath!
   ctx2d.clearRect(0, 0, W, H);
 
   const scale = Math.min(W / pixelHouse.w, H / pixelHouse.h);
@@ -450,7 +425,6 @@ function blitPixelHouse() {
   const dy = Math.floor((H - dh) / 2);
   lastBlitRect = { dx, dy, dw, dh, scale };
 
-  // Draw black letterbox bars ONLY outside the pixel house frame (leaving the open doorway transparent!)
   ctx2d.fillStyle = '#090a0c';
   if (dx > 0) {
     ctx2d.fillRect(0, 0, dx, H);
@@ -472,12 +446,12 @@ let lastNow = performance.now();
 const callbacks = {
   onStory: (msg) => showStory(msg),
   onDoorOpened: () => {
-    // Immediately render the LIVE 3D Street & Porch right behind the open 2D doorway!
     world3d.enterDimension('street', { fromHouse: true });
     streetPreviewReady = true;
   },
   onExitDoor: () => transitionHouseToStreet(),
-  onPickPhoto: () => transitionStreetToMountain(),
+  onPickBlueprint: () => transitionStreetToBlueprint(),
+  onPickPhoto: () => transitionBlueprintToMountain(),
   onEquip: (item) => {
     if (item === 'parachute') setGearBadge('Parachute Equipped');
     if (item === 'labcoat') setGearBadge('Lab Coat Equipped');
@@ -487,9 +461,9 @@ const callbacks = {
   onLandedOnElectron: () => {
     transitioning = false;
     crosshair.hidden = false;
-    showStory('You land on a glowing electron, carried in silent orbit around the nucleus.', 6500);
+    showStory('You land on a glowing electron, carried in silent orbit around the nucleus.', 6000);
   },
-  onRestartJourney: () => switchDimensionDirect('house', 'Back inside the quiet house.'),
+  onRollCredits: () => rollEndCredits(),
 };
 
 function frame(now) {
@@ -497,43 +471,55 @@ function frame(now) {
   lastNow = now;
 
   let activePrompt = null;
+  let targetScreen = null;
 
   if (currentDim === 'house' || !titleScreen.hidden) {
     const houseRes = pixelHouse.update(
       dt,
       input,
-      started && currentDim === 'house' && !transitioning && chaptersModal.hidden,
+      started && currentDim === 'house' && !transitioning,
       callbacks
     );
 
-    // Keep the LIVE 2D Pixel House playing right inside the CRT TV 'E' on the title screen!
     if (!titleScreen.hidden && titleTvCtx) {
       titleTvCtx.imageSmoothingEnabled = false;
       titleTvCtx.drawImage(pixelHouse.canvas, 0, 0, titleTvCanvas.width, titleTvCanvas.height);
     }
 
     if (currentDim === 'house') {
-      // If the front door is open, render the live 3D Street behind canvas-2d so it shines through!
       if (streetPreviewReady) {
         world3d.renderPreview();
       }
       blitPixelHouse();
       activePrompt = houseRes.prompt;
+      if (houseRes.targetPixel) {
+        targetScreen = {
+          x: lastBlitRect.dx + houseRes.targetPixel.x * lastBlitRect.scale,
+          y: lastBlitRect.dy + houseRes.targetPixel.y * lastBlitRect.scale,
+        };
+      }
     }
-  }
-
-  if (currentDim !== 'house') {
+  } else if (currentDim === 'blueprint') {
+    const bpRes = blueprint.update(dt, input, callbacks);
+    blueprint.render(ctx2d, canvas2d.width, canvas2d.height);
+    activePrompt = transitioning ? null : bpRes.prompt;
+    targetScreen = bpRes.targetScreen;
+  } else {
     const res3d = world3d.update(dt, input, callbacks);
     activePrompt = transitioning ? null : res3d.prompt;
+    targetScreen = res3d.targetScreen;
   }
 
-  if (started && activePrompt && !transitioning && chaptersModal.hidden) {
+  // Update interaction prompt, crosshair & gray animated eye outline!
+  if (started && activePrompt && !transitioning && !creditsRolling) {
     promptEl.textContent = activePrompt;
     promptEl.hidden = false;
     crosshair.classList.add('active');
+    updateSelectionEye(targetScreen, true);
   } else {
     promptEl.hidden = true;
     crosshair.classList.remove('active');
+    updateSelectionEye(null, false);
   }
 
   requestAnimationFrame(frame);

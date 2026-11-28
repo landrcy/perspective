@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Perspective</title>
-  <meta name="description" content="A surreal minimalist journey through a 2D pixel house inside a TV, a real house on an open street, a lone photograph, a gravelly mountaintop, a research laboratory, and an orbiting electron." />
+  <meta name="description" content="A surreal minimalist journey through a 2D pixel house inside a TV, a real house on an open street, a crinkled architectural blueprint, a mountaintop photograph, a research laboratory, and an orbiting electron." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=5" />
+  <link rel="stylesheet" href="css/style.css?v=6" />
   <script type="importmap">
     {
       "imports": {
@@ -20,23 +20,30 @@
 </head>
 <body>
   <div id="stage">
-    <!-- 3D Three.js World Canvas (Acts II, III, IV, V) -->
+    <!-- 3D Three.js World Canvas (Acts II, IV, V, VI) -->
     <canvas id="canvas-3d" aria-label="Perspective 3D World"></canvas>
 
-    <!-- 2D Crisp Pixel House Canvas (Act I — Inside the CRT TV) -->
-    <canvas id="canvas-2d" aria-label="Perspective 2D Pixel House"></canvas>
+    <!-- 2D Crisp Pixel House & Crinkled Blueprint Canvas (Acts I & III) -->
+    <canvas id="canvas-2d" aria-label="Perspective 2D Dimension"></canvas>
 
     <!-- Subtle CRT Glass Vignette & Scanlines (Active only in Act I) -->
     <div id="crt-frame-overlay" aria-hidden="true"></div>
 
-    <!-- Transition II -> III: Photograph slowly rises and fills the entire frame -->
+    <!-- Transition II -> III: Blueprint rises from table & unfolds to fill the frame -->
+    <div id="blueprint-portal" aria-hidden="true">
+      <div class="blueprint-card">
+        <canvas id="blueprint-portal-canvas" width="960" height="600"></canvas>
+      </div>
+    </div>
+
+    <!-- Transition III -> IV: Pinned Photograph rises off blueprint & fills the entire frame -->
     <div id="photo-portal" aria-hidden="true">
       <div class="photo-card">
         <img src="assets/mountaintop_photo.jpg" alt="" draggable="false" />
       </div>
     </div>
 
-    <!-- Transition III -> IV: Goggles lift into frame -> corner lens reflection blooms into full white light -->
+    <!-- Transition IV -> V: Goggles lift into frame -> corner lens reflection blooms into pure white light -->
     <div id="goggles-overlay" aria-hidden="true">
       <div class="goggles-frame">
         <div class="goggle-lens left"></div>
@@ -50,12 +57,11 @@
     <!-- Pure Luminous Whiteout Veil (Goggle reflection -> Lab Coat pull-back) -->
     <div id="white-veil" aria-hidden="true"></div>
 
-    <!-- Transition IV -> V: Circular Optical Microscope Eyepiece + Cracking Glass -->
+    <!-- Transition V -> VI: Circular Optical Microscope Eyepiece + Cracking Glass -->
     <div id="microscope-overlay" aria-hidden="true">
       <div class="microscope-mask"></div>
       <div class="microscope-reticle"></div>
       <svg id="microscope-cracks" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice">
-        <!-- Stage 1 initial fracture -->
         <g class="crack-stage-1" fill="none" stroke="rgba(235, 250, 255, 0.92)" stroke-linecap="round">
           <path d="M 520 480 L 455 410 L 380 390 L 295 315" stroke-width="3.2" />
           <path d="M 520 480 L 585 430 L 665 445 L 740 390" stroke-width="2.8" />
@@ -63,7 +69,6 @@
           <path d="M 455 410 L 470 330" stroke-width="1.8" />
           <path d="M 585 430 L 610 355" stroke-width="1.6" />
         </g>
-        <!-- Stage 2 full spiderweb shatter -->
         <g class="crack-stage-2" fill="none" stroke="rgba(245, 253, 255, 0.98)" stroke-linecap="round">
           <path d="M 520 480 L 620 555 L 710 615 L 820 680" stroke-width="3.4" />
           <path d="M 520 480 L 405 520 L 290 545 L 170 610" stroke-width="3.0" />
@@ -75,13 +80,20 @@
       </svg>
     </div>
 
-    <!-- Smooth Dark Transition Veil -->
-    <div id="transition-veil"></div>
+    <!-- Animated Gray Eye Selection Outline (wraps around whichever object you are selecting!) -->
+    <div id="selection-eye" aria-hidden="true">
+      <svg viewBox="0 0 120 74" class="eye-svg">
+        <path class="eye-outline" d="M 8 37 Q 60 -6 112 37 Q 60 80 8 37 Z" fill="none" />
+        <path class="eye-inner" d="M 18 37 Q 60 6 102 37 Q 60 68 18 37 Z" fill="none" />
+        <circle class="eye-iris" cx="60" cy="37" r="15" fill="none" />
+        <circle class="eye-pupil" cx="60" cy="37" r="4.5" />
+      </svg>
+    </div>
 
     <!-- Minimalist Crosshair (3D First-Person only) -->
     <div id="crosshair" hidden></div>
 
-    <!-- Top-left subtle dimension indicator & equipped gear pill -->
+    <!-- Top-left subtle dimension indicator & mute button (NO jumping back in time!) -->
     <header class="hud-top" id="hud-top" hidden>
       <div class="hud-left-stack">
         <div class="dim-pill">
@@ -91,7 +103,6 @@
         <div class="gear-pill" id="gear-pill" hidden></div>
       </div>
       <div class="hud-right">
-        <button type="button" class="hud-btn" id="btn-chapters" title="Jump to any perspective (Tab)">Perspectives</button>
         <button type="button" class="hud-btn" id="btn-mute" title="Toggle Audio">🔊</button>
       </div>
     </header>
@@ -103,7 +114,41 @@
       <div class="controls-hint" id="controls-hint">A / D Move · E Interact</div>
     </div>
 
-    <!-- Pure #000000 Void Title Screen — 11 Independently Suspended Letters -->
+    <!-- End Credits Roll (rolls slowly over the live orbiting Atom once you finish the journey!) -->
+    <div id="credits-overlay" aria-hidden="true">
+      <div class="credits-track">
+        <div class="credits-title">PERSPECTIVE</div>
+        <div class="credits-sub">A Journey Across Six Scales of Reality</div>
+
+        <div class="credits-block">
+          <span class="credits-role">Created &amp; Directed By</span>
+          <strong>Landry</strong>
+        </div>
+
+        <div class="credits-block">
+          <span class="credits-role">Perspectives Explored</span>
+          <strong>I · The House</strong>
+          <strong>II · The Street</strong>
+          <strong>III · The Blueprint</strong>
+          <strong>IV · The Mountaintop</strong>
+          <strong>V · The Laboratory</strong>
+          <strong>VI · The Atom</strong>
+        </div>
+
+        <div class="credits-block">
+          <span class="credits-role">Piano Score</span>
+          <strong>Erik Satie — Gymnopédie No. 1 &amp; Gnossienne No. 1</strong>
+          <span class="credits-small">Public Domain (CC0) Recordings</span>
+        </div>
+
+        <div class="credits-block">
+          <span class="credits-role">Thank You For Watching</span>
+          <strong>Every frame is only as real as where you stand.</strong>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pure #000000 Void Title Screen — 11 Independently Suspended Letters + Live Pixel House inside CRT TV 'E' -->
     <div class="title-screen" id="title-screen" role="button" tabindex="0" aria-label="Perspective">
       <div class="title-zoom-wrap" id="title-zoom-wrap">
         <div class="title-letters-row" id="title-letters-row">
@@ -125,41 +170,8 @@
       </div>
       <div class="crt-static-veil" id="crt-static-veil"></div>
     </div>
-
-    <!-- Perspectives Selector / Pause Overlay (Tab or Perspectives button) -->
-    <div class="chapters-modal" id="chapters-modal" hidden>
-      <div class="chapters-card">
-        <div class="chapters-head">
-          <h2>Perspectives</h2>
-          <button type="button" class="hud-btn" id="btn-close-chapters">Resume</button>
-        </div>
-        <div class="chapters-list" id="chapters-list">
-          <button type="button" class="chapter-item" data-dim="house">
-            <span class="ch-num">I</span>
-            <div><strong>The House</strong><span>Inside the CRT TV · 2D Pixel Art</span></div>
-          </button>
-          <button type="button" class="chapter-item" data-dim="street">
-            <span class="ch-num">II</span>
-            <div><strong>The Street</strong><span>Front Door · Open Street &amp; Lone Photograph</span></div>
-          </button>
-          <button type="button" class="chapter-item" data-dim="mountain">
-            <span class="ch-num">III</span>
-            <div><strong>The Mountaintop</strong><span>Gravelly Summit · Parachute &amp; Goggles</span></div>
-          </button>
-          <button type="button" class="chapter-item" data-dim="lab">
-            <span class="ch-num">IV</span>
-            <div><strong>The Laboratory</strong><span>Lab Coat &amp; Advanced Microscope</span></div>
-          </button>
-          <button type="button" class="chapter-item" data-dim="atom">
-            <span class="ch-num">V</span>
-            <div><strong>The Atom</strong><span>Shattered Lens · Standing on an Orbiting Electron</span></div>
-          </button>
-        </div>
-        <p class="chapters-tip">In 3D: click canvas to lock mouse look (or drag to look) · WASD move · E / Click interact</p>
-      </div>
-    </div>
   </div>
 
-  <script type="module" src="js/app.js?v=5"></script>
+  <script type="module" src="js/app.js?v=6"></script>
 </body>
 </html>

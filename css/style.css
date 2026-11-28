@@ -89,7 +89,212 @@ html, body {
 }
 
 /* ==========================================================================
-   Transition II -> III: Lone Photograph Rises & Slowly Fills the Frame
+   Transition II -> III: Blueprint Rises from Table & Unfolds to Fill Frame
+   ========================================================================== */
+#blueprint-portal {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 27;
+  transition: opacity 0.45s ease;
+}
+
+#blueprint-portal.visible {
+  opacity: 1;
+}
+
+#blueprint-portal .blueprint-card {
+  width: 100vw;
+  height: 100vh;
+  padding: 20px;
+  background: #e9f2fa;
+  box-shadow: 0 32px 90px rgba(0, 0, 0, 0.65);
+  transform: translateY(42vh) scale(0.24) rotate(4deg);
+  transition:
+    transform 2.2s cubic-bezier(0.28, 0.04, 0.18, 1),
+    padding 1.9s ease,
+    background-color 1.5s ease;
+}
+
+#blueprint-portal .blueprint-card canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#blueprint-portal.expand .blueprint-card {
+  transform: translateY(0) scale(1.03) rotate(0deg);
+  padding: 0;
+  background: transparent;
+}
+
+#blueprint-portal.melt {
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+
+/* ==========================================================================
+   Animated Gray Eye Selection Outline (wraps around selected object!)
+   ========================================================================== */
+#selection-eye {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 118px;
+  height: 74px;
+  transform: translate(-50%, -50%) scale(0.75);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 18;
+  transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 0.8, 0.25, 1);
+  filter: drop-shadow(0 0 8px rgba(0, 0, 0, 0.5));
+}
+
+#selection-eye.active {
+  opacity: 0.92;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+#selection-eye .eye-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  animation: eyeBreathe 2.8s ease-in-out infinite;
+}
+
+#selection-eye .eye-outline {
+  stroke: rgba(182, 186, 194, 0.92);
+  stroke-width: 2.4;
+  stroke-dasharray: 240;
+  stroke-dashoffset: 0;
+  animation: eyeTrace 4.2s linear infinite;
+}
+
+#selection-eye .eye-inner {
+  stroke: rgba(150, 156, 165, 0.55);
+  stroke-width: 1.2;
+}
+
+#selection-eye .eye-iris {
+  stroke: rgba(188, 192, 200, 0.88);
+  stroke-width: 1.6;
+  stroke-dasharray: 10 5;
+  transform-origin: 60px 37px;
+  animation: eyeSpin 9s linear infinite;
+}
+
+#selection-eye .eye-pupil {
+  fill: rgba(196, 200, 208, 0.78);
+}
+
+@keyframes eyeBreathe {
+  0%, 100% { transform: scaleY(1) scaleX(1); }
+  46%      { transform: scaleY(1.06) scaleX(1.02); }
+  50%      { transform: scaleY(0.18) scaleX(1.04); }
+  54%      { transform: scaleY(1.04) scaleX(1); }
+}
+
+@keyframes eyeSpin {
+  0%   { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes eyeTrace {
+  0%   { stroke-dashoffset: 480; }
+  100% { stroke-dashoffset: 0; }
+}
+
+/* ==========================================================================
+   Minimalist Cinematic End Credits Roll (over live orbiting Atom!)
+   ========================================================================== */
+#credits-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 35;
+  background: linear-gradient(180deg, rgba(3, 6, 16, 0.35) 0%, rgba(3, 6, 16, 0.72) 100%);
+  transition: opacity 2.2s ease;
+  overflow: hidden;
+}
+
+#credits-overlay.rolling {
+  opacity: 1;
+}
+
+.credits-track {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: min(640px, 88vw);
+  transform: translateX(-50%);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 54px;
+  padding-bottom: 45vh;
+}
+
+#credits-overlay.rolling .credits-track {
+  animation: rollCredits 34s linear forwards;
+}
+
+@keyframes rollCredits {
+  0%   { transform: translate(-50%, 0); }
+  100% { transform: translate(-50%, -145%); }
+}
+
+.credits-title {
+  font-family: var(--font-serif);
+  font-size: clamp(2.8rem, 6vw, 4.6rem);
+  letter-spacing: 0.24em;
+  color: #f7f4ec;
+  text-shadow: 0 4px 28px rgba(0, 0, 0, 0.75);
+}
+
+.credits-sub {
+  margin-top: -36px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(214, 224, 238, 0.65);
+}
+
+.credits-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.credits-role {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(232, 199, 131, 0.8);
+}
+
+.credits-block strong {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 1.7rem;
+  color: #f4f1ea;
+}
+
+.credits-small {
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  color: rgba(244, 241, 234, 0.55);
+}
+
+/* ==========================================================================
+   Transition III -> IV: Lone Photograph Rises & Slowly Fills the Frame
    ========================================================================== */
 #photo-portal {
   position: fixed;

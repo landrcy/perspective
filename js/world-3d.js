@@ -400,6 +400,30 @@ export class World3D {
       glowCyan: makeRadialGlowTexture('rgba(195,248,255,1)', 'rgba(64,205,255,0.42)'),
       mountainPhoto: this.texLoader.load('assets/mountaintop_photo.jpg'),
       mountainHorizon: this.texLoader.load('assets/mountain_horizon.jpg'),
+      blueprintSheet: (() => {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 340;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#11325e';
+        ctx.fillRect(0, 0, 512, 340);
+        ctx.strokeStyle = 'rgba(205, 232, 255, 0.22)';
+        for (let x = 0; x < 512; x += 24) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 340); ctx.stroke(); }
+        for (let y = 0; y < 340; y += 24) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke(); }
+        ctx.strokeStyle = 'rgba(240, 248, 255, 0.92)';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(42, 46, 428, 248);
+        ctx.beginPath(); ctx.moveTo(256, 46); ctx.lineTo(256, 198); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(256, 242); ctx.lineTo(256, 294); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(350, 114); ctx.lineTo(350, 294); ctx.stroke();
+        ctx.fillStyle = '#e8c783';
+        ctx.fillRect(252, 198, 8, 44);
+        ctx.fillStyle = 'rgba(235, 245, 255, 0.72)';
+        ctx.font = '13px monospace';
+        ctx.fillText('SHEET 03 — RESIDENCE PLAN', 48, 34);
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        return t;
+      })(),
     };
     this.textures.mountainPhoto.colorSpace = THREE.SRGBColorSpace;
     this.textures.mountainHorizon.colorSpace = THREE.SRGBColorSpace;
@@ -780,50 +804,51 @@ export class World3D {
       }
     }
 
-    // 5. THE LONE PHOTOGRAPH resting on the table (glossy archival print!)
-    const photoGroup = new THREE.Group();
-    photoGroup.position.set(0, 0.888, 0.02);
-    photoGroup.rotation.y = 0.09;
+    // 5. THE LONE ARCHITECTURAL BLUEPRINT resting on the table
+    const blueprintGroup = new THREE.Group();
+    blueprintGroup.position.set(0, 0.888, 0.02);
+    blueprintGroup.rotation.y = 0.08;
 
-    const photoBorder = new THREE.Mesh(
-      new THREE.BoxGeometry(0.44, 0.007, 0.28),
-      new THREE.MeshStandardMaterial({ color: '#f8f5ee', roughness: 0.32 })
+    const bpBacking = new THREE.Mesh(
+      new THREE.BoxGeometry(0.58, 0.008, 0.38),
+      new THREE.MeshStandardMaterial({ color: '#eaf2fa', roughness: 0.55 })
     );
-    photoBorder.castShadow = true;
-    photoGroup.add(photoBorder);
+    bpBacking.castShadow = true;
+    blueprintGroup.add(bpBacking);
 
-    const photoPrint = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.39, 0.22),
-      new THREE.MeshPhysicalMaterial({
-        map: this.textures.mountainPhoto,
-        roughness: 0.18,
-        clearcoat: 0.65,
+    const bpSheet = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.54, 0.34),
+      new THREE.MeshStandardMaterial({
+        map: this.textures.blueprintSheet,
+        bumpMap: this.textures.cottonBump,
+        bumpScale: 0.015,
+        roughness: 0.72,
       })
     );
-    photoPrint.rotation.x = -Math.PI / 2;
-    photoPrint.position.y = 0.0045;
-    photoGroup.add(photoPrint);
+    bpSheet.rotation.x = -Math.PI / 2;
+    bpSheet.position.y = 0.005;
+    blueprintGroup.add(bpSheet);
 
-    const photoHit = new THREE.Mesh(
-      new THREE.BoxGeometry(0.68, 0.34, 0.52),
+    const bpHit = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.34, 0.56),
       new THREE.MeshBasicMaterial({ visible: false })
     );
-    photoHit.position.y = 0.12;
-    photoGroup.add(photoHit);
+    bpHit.position.y = 0.12;
+    blueprintGroup.add(bpHit);
 
-    tableGroup.add(photoGroup);
+    tableGroup.add(blueprintGroup);
     scene.add(tableGroup);
 
     this.interactables.push({
-      mesh: photoHit,
-      maxDist: 3.8,
-      getPrompt: () => (this.photoPicked ? null : '[E] Pick Up Photograph'),
+      mesh: bpHit,
+      maxDist: 3.9,
+      getPrompt: () => (this.photoPicked ? null : '[E] Pull Up Blueprint'),
       onInteract: (cb) => {
         if (this.photoPicked) return;
         this.photoPicked = true;
-        photoGroup.visible = false;
-        playSfx('paperPickup', { volume: 0.65 });
-        cb.onPickPhoto();
+        blueprintGroup.visible = false;
+        playSfx('paperPickup', { volume: 0.68 });
+        cb.onPickBlueprint();
       },
     });
 
@@ -1678,38 +1703,7 @@ export class World3D {
     eHalo.rotation.x = Math.PI / 2;
     playerElectron.add(eHalo);
 
-    // Return-to-House Quantum Beacon on the far rim of the electron
-    const beacon = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.42, 0),
-      new THREE.MeshPhysicalMaterial({
-        color: '#fff4d4',
-        emissive: '#ffd27a',
-        emissiveIntensity: 1.2,
-        roughness: 0.1,
-        clearcoat: 1.0,
-      })
-    );
-    beacon.position.set(0, electronRadius + 0.72, -1.9);
-    playerElectron.add(beacon);
-
-    const beaconHit = new THREE.Mesh(
-      new THREE.SphereGeometry(0.95, 10, 10),
-      new THREE.MeshBasicMaterial({ visible: false })
-    );
-    beaconHit.position.copy(beacon.position);
-    playerElectron.add(beaconHit);
-
     scene.add(playerElectron);
-
-    this.interactables.push({
-      mesh: beaconHit,
-      maxDist: 4.0,
-      getPrompt: () => (this.atomState && this.atomState.phase === 'landed' ? '[E] Shift Back to The House' : null),
-      onInteract: (cb) => {
-        playSfx('chime', { volume: 0.6 });
-        cb.onRestartJourney();
-      },
-    });
 
     // 4. Soft Bokeh Quantum Field Particles
     const starCount = 750;
@@ -1742,7 +1736,6 @@ export class World3D {
     this.atomState = {
       nucleusGroup,
       playerElectron,
-      beacon,
       siblingElectrons,
       orbitRadius,
       electronRadius,
@@ -1752,6 +1745,8 @@ export class World3D {
       localZ: 0.6,
       phase: fromMicroscope ? 'microscope' : 'landed',
       fallT: 0,
+      landedTimer: 0,
+      creditsRolled: false,
       fallStartPos: new THREE.Vector3(0, 48, 22),
     };
 
@@ -1856,9 +1851,9 @@ export class World3D {
     this.camera.rotation.y = this.yaw;
     this.camera.rotation.x = this.pitch;
 
-    const prompt = this.checkInteractables(input, callbacks);
+    const res = this.checkInteractables(input, callbacks);
     this.renderer.render(this.scene, this.camera);
-    return { prompt };
+    return res;
   }
 
   updateAtom(dt, input, callbacks) {
@@ -1868,7 +1863,6 @@ export class World3D {
     st.nucleusGroup.rotation.x += dt * 0.18;
     const pulse = 1 + Math.sin(this.time * 2.6) * 0.035;
     st.nucleusGroup.scale.setScalar(pulse);
-    st.beacon.rotation.y += dt * 1.4;
 
     for (const sib of st.siblingElectrons) {
       sib.angle += dt * sib.speed;
@@ -1890,7 +1884,7 @@ export class World3D {
       this.camera.position.set(sway, 46, 20);
       this.camera.lookAt(0, 0, 0);
       this.renderer.render(this.scene, this.camera);
-      return { prompt: null };
+      return { prompt: null, targetScreen: null };
     }
 
     if (st.phase === 'falling') {
@@ -1922,7 +1916,14 @@ export class World3D {
         playSfx('chime', { volume: 0.52 });
         callbacks.onLandedOnElectron();
       }
-      return { prompt: null };
+      return { prompt: null, targetScreen: null };
+    }
+
+    // After ~6.5 seconds of standing on the orbiting Electron, roll the end credits!
+    st.landedTimer += dt;
+    if (!st.creditsRolled && st.landedTimer >= 6.5) {
+      st.creditsRolled = true;
+      if (callbacks.onRollCredits) callbacks.onRollCredits();
     }
 
     const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
@@ -1960,13 +1961,12 @@ export class World3D {
     this.camera.rotation.y = this.yaw;
     this.camera.rotation.x = this.pitch;
 
-    const prompt = this.checkInteractables(input, callbacks);
     this.renderer.render(this.scene, this.camera);
-    return { prompt };
+    return { prompt: null, targetScreen: null };
   }
 
   checkInteractables(input, callbacks) {
-    if (!this.interactables.length) return null;
+    if (!this.interactables.length) return { prompt: null, targetScreen: null };
     this.raycaster.setFromCamera({ x: 0, y: 0 }, this.camera);
 
     let best = null;
@@ -1987,7 +1987,7 @@ export class World3D {
       const worldPos = new THREE.Vector3();
       item.mesh.getWorldPosition(worldPos);
       const d = camPos.distanceTo(worldPos);
-      if (d <= item.maxDist * 0.85 && d < bestDist) {
+      if (d <= item.maxDist * 0.88 && d < bestDist) {
         const dir = worldPos.sub(camPos).normalize();
         const look = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
         if (dir.dot(look) > 0.72) {
@@ -1997,9 +1997,20 @@ export class World3D {
       }
     }
 
-    if (best && input.consumeInteract()) {
+    if (!best) return { prompt: null, targetScreen: null };
+
+    // Project selected 3D object's world position onto 2D viewport for the gray animated eye outline!
+    const proj = new THREE.Vector3();
+    best.item.mesh.getWorldPosition(proj);
+    proj.project(this.camera);
+    const targetScreen = {
+      x: (proj.x * 0.5 + 0.5) * window.innerWidth,
+      y: (-proj.y * 0.5 + 0.5) * window.innerHeight,
+    };
+
+    if (input.consumeInteract()) {
       best.item.onInteract(callbacks);
     }
-    return best ? best.prompt : null;
+    return { prompt: best.prompt, targetScreen };
   }
 }

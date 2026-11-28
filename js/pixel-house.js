@@ -102,9 +102,11 @@ export class PixelHouse {
 
     // Interactive objects
     let prompt = null;
+    let targetPixel = null;
     const px = this.player.x;
     if (Math.abs(px - 208) < 24) {
       prompt = this.doorOpen ? '[E] Step Outside' : '[E] Open Front Door';
+      targetPixel = { x: 212, y: 97 };
       if (input.consumeInteract()) {
         if (!this.doorOpen) {
           this.doorOpen = true;
@@ -118,24 +120,28 @@ export class PixelHouse {
       }
     } else if (Math.abs(px - 166) < 16) {
       prompt = '[E] Examine Framed Photo';
+      targetPixel = { x: 167, y: 54 };
       if (input.consumeInteract()) {
         playSfx('click', { volume: 0.28 });
         callbacks.onStory('A snowy ridge above the clouds. You do not remember taking it.');
       }
     } else if (Math.abs(px - 126) < 20) {
       prompt = '[E] Look Out Window';
+      targetPixel = { x: 127, y: 56 };
       if (input.consumeInteract()) {
         playSfx('click', { volume: 0.28 });
         callbacks.onStory('A quiet afternoon sky. Somewhere beyond the glass, a long street waits.');
       }
     } else if (Math.abs(px - 78) < 16) {
       prompt = '[E] Check Wall Clock';
+      targetPixel = { x: 79, y: 49 };
       if (input.consumeInteract()) {
         playSfx('click', { volume: 0.28 });
         callbacks.onStory('Four-fifteen. The hands twitch, never quite advancing.');
       }
     } else if (Math.abs(px - 36) < 16) {
       prompt = '[E] Inspect Floor Lamp';
+      targetPixel = { x: 35, y: 72 };
       if (input.consumeInteract()) {
         playSfx('click', { volume: 0.28 });
         callbacks.onStory('A faint phosphor hum vibrates through the shade.');
@@ -143,7 +149,7 @@ export class PixelHouse {
     }
 
     this.render();
-    return { prompt };
+    return { prompt, targetPixel };
   }
 
   /** Crisp pixel-aligned Bresenham line so articulated limbs never detach! */
