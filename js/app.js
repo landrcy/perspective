@@ -1,21 +1,29 @@
 /* ==========================================================================
    app.js — Perspective Master Controller
-   Orchestrates seamless transitions across all 5 dimensions:
-     I   The House     (2D Pixel Art)
-     II  The Room      (Pull out of CRT TV -> First-Person 3D Living Room)
-     III The Blueprint (Top-Down Architectural Drafting World)
-     IV  The Corridor  (Superliminal Forced-Perspective Scaling Illusion)
-     V   The Horizon   (Realistic Sunlit 3D Gallery of All Worlds)
+   Orchestrates the 5-Act Surreal Perspective Journey:
+     I   The House       (Inside the CRT TV · 2D Pixel Art Stickman)
+     II  The Street      (Walk out the front door of a real 3D house ->
+                          Long open street -> Table -> Lone Photograph)
+     III The Mountaintop (Photograph fills the frame -> Gravelly summit ->
+                          Parachute first -> Goggles -> Corner white reflection)
+     IV  The Laboratory  (Zoom out from white light -> Put on Lab Coat ->
+                          Walk to Advanced Microscope -> Look in)
+     V   The Atom        (Microscope view of Atom -> Glass cracks & shatters ->
+                          Fall through void -> Land on an orbiting Electron!)
    ========================================================================== */
 
 import { PixelHouse } from './pixel-house.js';
-import { BlueprintDimension } from './blueprint-dim.js';
 import { World3D } from './world-3d.js';
-import { playSfx, setMuted, isMuted } from './sfx.js';
+import { playSfx, setDimensionMusic, setMuted, isMuted } from './sfx.js';
 
 const canvas3d = document.getElementById('canvas-3d');
 const canvas2d = document.getElementById('canvas-2d');
 const ctx2d = canvas2d.getContext('2d');
+const crtFrame = document.getElementById('crt-frame-overlay');
+const photoPortal = document.getElementById('photo-portal');
+const gogglesOverlay = document.getElementById('goggles-overlay');
+const whiteVeil = document.getElementById('white-veil');
+const microscopeOverlay = document.getElementById('microscope-overlay');
 const veil = document.getElementById('transition-veil');
 const crosshair = document.getElementById('crosshair');
 const storyEl = document.getElementById('story-line');
@@ -23,25 +31,27 @@ const promptEl = document.getElementById('interact-prompt');
 const controlsHint = document.getElementById('controls-hint');
 const dimNumEl = document.getElementById('dim-num');
 const dimNameEl = document.getElementById('dim-name');
+const gearPill = document.getElementById('gear-pill');
 const titleScreen = document.getElementById('title-screen');
 const chaptersModal = document.getElementById('chapters-modal');
 
 const DIMENSIONS = {
-  house:     { num: 'I',   name: 'The House',     mode: '2d', hint: 'A / D Move · E Interact · Tab Dimensions' },
-  room:      { num: 'II',  name: 'The Room',      mode: '3d', hint: 'WASD Move · Click/Drag Mouse Look · E Interact · Tab Dimensions' },
-  blueprint: { num: 'III', name: 'The Blueprint', mode: '2d', hint: 'WASD Move · E Interact · Tab Dimensions' },
-  corridor:  { num: 'IV',  name: 'The Corridor',  mode: '3d', hint: 'WASD Move · Space Jump · E / Click Grab & Scale Cube' },
-  horizon:   { num: 'V',   name: 'The Horizon',   mode: '3d', hint: 'WASD Explore · E Revisit Any Dimension · Tab Dimensions' },
+  house:    { num: 'I',   name: 'The House',       mode: '2d', hint: 'A / D Move · E Interact · Tab Perspectives' },
+  street:   { num: 'II',  name: 'The Street',      mode: '3d', hint: 'WASD Move · Click/Drag Look · E Interact · Tab Perspectives' },
+  mountain: { num: 'III', name: 'The Mountaintop', mode: '3d', hint: 'WASD Walk to Edge · Click/Drag Look · E Interact' },
+  lab:      { num: 'IV',  name: 'The Laboratory',  mode: '3d', hint: 'WASD Move · Click/Drag Look · E Interact' },
+  atom:     { num: 'V',   name: 'The Atom',        mode: '3d', hint: 'WASD Walk the Electron · Click/Drag Look Around · Tab Perspectives' },
 };
 
 const pixelHouse = new PixelHouse();
-const blueprint = new BlueprintDimension();
-const world3d = new World3D(canvas3d, pixelHouse);
+const world3d = new World3D(canvas3d);
 
 let started = false;
 let currentDim = 'house';
 let transitioning = false;
 let storyTimer = null;
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ==========================================================================
    Input Manager (Keyboard + Pointer Lock Mouse Look + Drag Fallback)
@@ -68,7 +78,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'Tab') {
     e.preventDefault();
-    if (started) toggleChaptersModal();
+    if (started && !transitioning) toggleChaptersModal();
     return;
   }
   if (e.code === 'Escape' && !chaptersModal.hidden) {
@@ -83,11 +93,9 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 
-// Pointer lock + drag-to-look fallback for 3D dimensions
 canvas3d.addEventListener('pointerdown', (e) => {
-  if (!started || !chaptersModal.hidden || DIMENSIONS[currentDim].mode !== '3d') return;
+  if (!started || transitioning || !chaptersModal.hidden || DIMENSIONS[currentDim].mode !== '3d') return;
   if (document.pointerLockElement === canvas3d) {
-    // Clicking while pointer-locked interacts (great for Superliminal cube!)
     interactQueued = true;
     return;
   }
@@ -111,13 +119,23 @@ window.addEventListener('pointermove', (e) => {
 window.addEventListener('pointerup', () => { draggingLook = false; });
 
 /* ==========================================================================
-   HUD & Dimension Transitions
+   HUD & Deliberate Choreographed Transitions
    ========================================================================== */
-function showStory(text, durationMs = 4600) {
+function showStory(text, durationMs = 5000) {
   clearTimeout(storyTimer);
   storyEl.textContent = text;
   storyEl.classList.add('visible');
   storyTimer = setTimeout(() => storyEl.classList.remove('visible'), durationMs);
+}
+
+function setGearBadge(label) {
+  if (!label) {
+    gearPill.hidden = true;
+    gearPill.textContent = '';
+  } else {
+    gearPill.textContent = label;
+    gearPill.hidden = false;
+  }
 }
 
 function updateHudForDim(dimKey) {
@@ -126,58 +144,200 @@ function updateHudForDim(dimKey) {
   dimNameEl.textContent = info.name;
   controlsHint.textContent = info.hint;
   crosshair.hidden = info.mode !== '3d';
+  canvas2d.hidden = info.mode !== '2d';
   canvas2d.style.opacity = info.mode === '2d' ? '1' : '0';
+  crtFrame.classList.toggle('active', dimKey === 'house');
 
   document.querySelectorAll('.chapter-item').forEach((btn) => {
     btn.classList.toggle('current', btn.dataset.dim === dimKey);
   });
 }
 
-async function switchDimension(targetKey, { fromTV = false, story = '' } = {}) {
+function resetAllOverlays() {
+  photoPortal.classList.remove('visible', 'expand', 'melt');
+  gogglesOverlay.classList.remove('lift', 'glint');
+  whiteVeil.classList.remove('active', 'slow-clear');
+  microscopeOverlay.classList.remove('active', 'crack-1', 'crack-2', 'shatter');
+}
+
+/* Direct jump (Tab menu or Restart) */
+async function switchDimensionDirect(targetKey, story = '') {
   if (transitioning) return;
   transitioning = true;
   interactQueued = false;
-  playSfx('shift', { volume: 0.45 });
-
   if (document.pointerLockElement) {
     try { document.exitPointerLock(); } catch (_) {}
   }
 
-  if (fromTV) {
-    // Seamless zoom-out-of-CRT-TV crossfade (no black cut!)
-    currentDim = 'room';
-    world3d.enterDimension('room', { fromTV: true });
-    updateHudForDim('room');
-    transitioning = false;
-    return;
-  }
-
   veil.classList.add('active');
-  await new Promise((r) => setTimeout(r, 480));
+  await wait(550);
 
+  resetAllOverlays();
+  setGearBadge(null);
   currentDim = targetKey;
   if (targetKey === 'house') {
     pixelHouse.reset();
-  } else if (targetKey === 'blueprint') {
-    blueprint.reset();
   } else {
-    world3d.enterDimension(targetKey, { fromTV: false });
+    world3d.enterDimension(targetKey, {});
   }
 
   updateHudForDim(targetKey);
+  setDimensionMusic(targetKey);
   veil.classList.remove('active');
   transitioning = false;
 
   if (story) showStory(story);
 }
 
+/* Transition I -> II: Walking out the pixel door into the front door of a real 3D house */
+async function transitionHouseToStreet() {
+  if (transitioning) return;
+  transitioning = true;
+  playSfx('shift', { volume: 0.42 });
+
+  veil.classList.add('active');
+  await wait(620);
+
+  currentDim = 'street';
+  setGearBadge(null);
+  world3d.enterDimension('street', { fromHouse: true });
+  updateHudForDim('street');
+  setDimensionMusic('street');
+
+  veil.classList.remove('active');
+  await wait(1400);
+  transitioning = false;
+  showStory('You step out onto the porch. Ahead, a long quiet street stretches out toward a lone table.', 5800);
+}
+
+/* Transition II -> III: Picking up the photograph -> Photograph slowly fills the entire frame -> Mountaintop */
+async function transitionStreetToMountain() {
+  if (transitioning) return;
+  transitioning = true;
+  if (document.pointerLockElement) {
+    try { document.exitPointerLock(); } catch (_) {}
+  }
+
+  // 1. Photograph lifts up from the table
+  photoPortal.classList.remove('expand', 'melt');
+  photoPortal.classList.add('visible');
+  await wait(80);
+
+  // 2. Slowly expands until the mountaintop photograph fills the entire viewport
+  playSfx('shift', { volume: 0.45 });
+  photoPortal.classList.add('expand');
+  setDimensionMusic('mountain');
+  await wait(2450);
+
+  // 3. Swap 3D world seamlessly behind the full-screen photograph
+  currentDim = 'mountain';
+  setGearBadge(null);
+  world3d.enterDimension('mountain');
+  updateHudForDim('mountain');
+
+  // 4. Melt the photograph into the live 3D gravelly mountaintop
+  photoPortal.classList.add('melt');
+  await wait(1150);
+  photoPortal.classList.remove('visible', 'expand', 'melt');
+
+  transitioning = false;
+  showStory('Loose gravel crunches beneath your boots. Walk to the cliff edge.', 5600);
+}
+
+/* Transition III -> IV: Lifting Goggles -> Corner lens reflection floods screen white -> Pull back from Lab Coat */
+async function transitionMountainToLab() {
+  if (transitioning) return;
+  transitioning = true;
+  if (document.pointerLockElement) {
+    try { document.exitPointerLock(); } catch (_) {}
+  }
+
+  // 1. Goggles lift smoothly into view
+  gogglesOverlay.classList.remove('glint');
+  gogglesOverlay.classList.add('lift');
+  await wait(950);
+
+  // 2. Bright reflection in the corner of the goggle lens blooms until it floods the entire screen white!
+  playSfx('shift', { volume: 0.42 });
+  gogglesOverlay.classList.add('glint');
+  await wait(1450);
+
+  whiteVeil.classList.remove('slow-clear');
+  whiteVeil.classList.add('active');
+  await wait(700);
+
+  // 3. Cleanly hide goggles behind pure white and load Laboratory pressed close to the white Lab Coat
+  gogglesOverlay.classList.remove('lift', 'glint');
+  currentDim = 'lab';
+  setGearBadge(null);
+  world3d.enterDimension('lab', { fromWhiteout: true });
+  updateHudForDim('lab');
+  setDimensionMusic('lab');
+
+  // 4. Pure white clears slowly as the camera zooms out revealing the Lab Coat!
+  await wait(150);
+  whiteVeil.classList.add('slow-clear');
+  whiteVeil.classList.remove('active');
+  await wait(1800);
+  whiteVeil.classList.remove('slow-clear');
+
+  transitioning = false;
+  showStory('The white light resolves into crisp cotton. Take the lab coat.', 5500);
+}
+
+/* Transition IV -> V: Look into Microscope -> See Atom -> Glass Cracks & Shatters -> Fall onto Electron! */
+async function transitionLabToAtom() {
+  if (transitioning) return;
+  transitioning = true;
+  if (document.pointerLockElement) {
+    try { document.exitPointerLock(); } catch (_) {}
+  }
+
+  // 1. Enter circular optical microscope lens looking directly down at the live glowing 3D Atom
+  veil.classList.add('active');
+  await wait(420);
+
+  currentDim = 'atom';
+  setGearBadge(null);
+  world3d.enterDimension('atom', { fromMicroscope: true });
+  updateHudForDim('atom');
+  setDimensionMusic('atom');
+  crosshair.hidden = true;
+
+  microscopeOverlay.classList.remove('crack-1', 'crack-2', 'shatter');
+  microscopeOverlay.classList.add('active');
+  veil.classList.remove('active');
+  showStory('Deep beneath the lens, a single atom spins in silence.', 3200);
+
+  // 2. Pause to admire the atom... then FIRST GLASS CRACK!
+  await wait(2000);
+  playSfx('glassCrack', { volume: 0.72, pitchVar: 0.02 });
+  microscopeOverlay.classList.add('crack-1');
+
+  // 3. SECOND SPIDERWEB CRACK -> SHATTER OPEN -> FALL!
+  await wait(720);
+  playSfx('glassCrack', { volume: 0.85, pitchVar: 0.08 });
+  microscopeOverlay.classList.add('crack-2');
+  await wait(380);
+
+  playSfx('windFall', { volume: 0.72, pitchVar: 0 });
+  microscopeOverlay.classList.add('shatter');
+  world3d.triggerAtomFall();
+
+  await wait(650);
+  microscopeOverlay.classList.remove('active', 'crack-1', 'crack-2', 'shatter');
+  // world3d.updateAtom() will call callbacks.onLandedOnElectron() upon touchdown!
+}
+
+/* ==========================================================================
+   Title Screen Start (Zoom straight into CRT TV letter 'E')
+   ========================================================================== */
 let starting = false;
 
 function startGame() {
   if (started || starting) return;
   starting = true;
 
-  // Target the exact center of the glowing CRT TV 'E' letter dynamically!
   const wrap = document.getElementById('title-zoom-wrap');
   const tvEl = document.getElementById('title-crt-e');
   if (wrap && tvEl) {
@@ -188,23 +348,21 @@ function startGame() {
     wrap.style.transformOrigin = `${ox.toFixed(2)}% ${oy.toFixed(2)}%`;
   }
 
-  // Slowly zoom straight into the CRT TV letter 'E'
   titleScreen.classList.add('zooming');
 
-  // Crackling analog CRT static as the glass fills the screen
   setTimeout(() => {
     titleScreen.classList.add('crackling');
-    playSfx('crtCrackle', { volume: 0.52, pitchVar: 0 });
+    playSfx('crtCrackle', { volume: 0.50, pitchVar: 0 });
   }, 1150);
 
-  // Fade cleanly into Dimension I: The 2D Pixel House!
   setTimeout(() => {
     started = true;
     titleScreen.classList.add('fade-out');
     document.getElementById('hud-top').hidden = false;
     document.getElementById('bottom-hud').hidden = false;
     updateHudForDim('house');
-    showStory('A quiet little house. Walk toward the front door.');
+    setDimensionMusic('house');
+    showStory('Inside the quiet house. Walk toward the front door.');
   }, 2050);
 
   setTimeout(() => {
@@ -214,6 +372,9 @@ function startGame() {
 
 titleScreen.addEventListener('click', startGame);
 
+/* ==========================================================================
+   Perspectives Modal & Mute Button
+   ========================================================================== */
 function toggleChaptersModal(force) {
   const show = typeof force === 'boolean' ? force : chaptersModal.hidden;
   chaptersModal.hidden = !show;
@@ -231,13 +392,13 @@ document.querySelectorAll('.chapter-item').forEach((btn) => {
     const dim = btn.dataset.dim;
     toggleChaptersModal(false);
     const intros = {
-      house: 'Back inside the quiet pixel house.',
-      room: 'The living room. Look at the glowing television.',
-      blueprint: 'The room flattens into lines and angles.',
-      corridor: 'Objects here obey your eyes, not gravity.',
-      horizon: 'Every perspective you walked through, suspended above the sea.',
+      house: 'Inside the quiet pixel house. Walk toward the front door.',
+      street: 'A real house behind you, a long open street ahead, and a lone table.',
+      mountain: 'High on the gravelly summit. Parachute first, then goggles.',
+      lab: 'A sunlit research lab. Put on the lab coat, then look into the microscope.',
+      atom: 'Standing on an orbiting electron as the nucleus glows across the void.',
     };
-    switchDimension(dim, { story: intros[dim] || '' });
+    switchDimensionDirect(dim, intros[dim] || '');
   });
 });
 
@@ -247,7 +408,7 @@ document.getElementById('btn-mute').addEventListener('click', () => {
 });
 
 /* ==========================================================================
-   2D Canvas Resize & Crisp Pixel Blit
+   2D Canvas Resize & Crisp Pixel Blit (Act I)
    ========================================================================== */
 function resize2D() {
   canvas2d.width = window.innerWidth;
@@ -260,10 +421,9 @@ function blitPixelHouse() {
   const W = canvas2d.width;
   const H = canvas2d.height;
   ctx2d.imageSmoothingEnabled = false;
-  ctx2d.fillStyle = '#0e0e11';
+  ctx2d.fillStyle = '#090a0c';
   ctx2d.fillRect(0, 0, W, H);
 
-  // Integer-friendly aspect-preserving letterbox so pixel art is razor-sharp!
   const scale = Math.min(W / pixelHouse.w, H / pixelHouse.h);
   const dw = Math.floor(pixelHouse.w * scale);
   const dh = Math.floor(pixelHouse.h * scale);
@@ -279,45 +439,43 @@ let lastNow = performance.now();
 
 const callbacks = {
   onStory: (msg) => showStory(msg),
-  onExitDoor: () => switchDimension('room', { fromTV: true }),
-  onEnterBlueprint: () => switchDimension('blueprint', {
-    story: 'From above, the hidden walls reveal themselves.',
-  }),
-  onExitBlueprint: () => switchDimension('corridor', {
-    story: 'A sunlit corridor. Pick up the cube — its size follows your perspective.',
-  }),
-  onEnterHorizon: () => {
-    playSfx('chime', { volume: 0.55 });
-    switchDimension('horizon', {
-      story: 'Every world you left behind is still alive in its own frame.',
-    });
+  onExitDoor: () => transitionHouseToStreet(),
+  onPickPhoto: () => transitionStreetToMountain(),
+  onEquip: (item) => {
+    if (item === 'parachute') setGearBadge('Parachute Equipped');
+    if (item === 'labcoat') setGearBadge('Lab Coat Equipped');
   },
-  onJumpDimension: (dim) => switchDimension(dim),
+  onPickGoggles: () => transitionMountainToLab(),
+  onLookMicroscope: () => transitionLabToAtom(),
+  onLandedOnElectron: () => {
+    transitioning = false;
+    crosshair.hidden = false;
+    showStory('You land on a glowing electron, carried in silent orbit around the nucleus.', 6500);
+  },
+  onRestartJourney: () => switchDimensionDirect('house', 'Back inside the quiet house.'),
 };
 
 function frame(now) {
   const dt = Math.min(0.05, (now - lastNow) / 1000);
   lastNow = now;
 
-  // Always update PixelHouse so the 3D CRT TV stays alive even when you're in 3D!
-  const houseRes = pixelHouse.update(dt, input, started && currentDim === 'house' && chaptersModal.hidden, callbacks);
-
   let activePrompt = null;
 
   if (currentDim === 'house') {
+    const houseRes = pixelHouse.update(
+      dt,
+      input,
+      started && !transitioning && chaptersModal.hidden,
+      callbacks
+    );
     blitPixelHouse();
     activePrompt = houseRes.prompt;
-  } else if (currentDim === 'blueprint') {
-    const bpRes = blueprint.update(dt, input, callbacks);
-    blueprint.render(ctx2d, canvas2d.width, canvas2d.height);
-    activePrompt = bpRes.prompt;
   } else {
     const res3d = world3d.update(dt, input, callbacks);
-    activePrompt = res3d.prompt;
+    activePrompt = transitioning ? null : res3d.prompt;
   }
 
-  // Update interaction prompt & crosshair highlight
-  if (started && activePrompt && chaptersModal.hidden) {
+  if (started && activePrompt && !transitioning && chaptersModal.hidden) {
     promptEl.textContent = activePrompt;
     promptEl.hidden = false;
     crosshair.classList.add('active');

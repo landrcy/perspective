@@ -1,15 +1,15 @@
 /* ==========================================================================
-   pixel-house.js — Dimension I: The 2D Pixel House
-   Renders onto a crisp 240x150 offscreen canvas that ALSO streams LIVE onto
-   the 3D CRT Television screen in Dimension II & Dimension V!
+   pixel-house.js — Act I: The House (Inside the CRT Television)
+   Seamless 2D pixel-art interior with cohesive articulated stickman animation
+   (zero detached limbs!), warm light shafts, CRT glass feel, and real Foley.
    ========================================================================== */
 
-import { playSfx } from './sfx.js';
+import { playSfx, playFootstep } from './sfx.js';
 
 export class PixelHouse {
   constructor() {
-    this.w = 240;
-    this.h = 150;
+    this.w = 256;
+    this.h = 160;
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.w;
     this.canvas.height = this.h;
@@ -21,26 +21,27 @@ export class PixelHouse {
 
   reset() {
     this.player = {
-      x: 56,
-      y: 118,
+      x: 52,
+      y: 126,
       vx: 0,
       facing: 1,
       walkPhase: 0,
-      present: true, // Becomes false after you step out of the TV!
+      walkBlend: 0,
+      present: true,
     };
     this.doorOpen = false;
-    this.doorProgress = 0; // 0..1
+    this.doorProgress = 0;
+    this.exiting = false;
     this.stepTimer = 0;
     this.time = 0;
-    this.dust = Array.from({ length: 14 }, () => ({
+    this.dust = Array.from({ length: 18 }, () => ({
       x: Math.random() * this.w,
-      y: 26 + Math.random() * 88,
-      vx: 2 + Math.random() * 4,
+      y: 22 + Math.random() * 96,
+      vx: 1.5 + Math.random() * 3.2,
       phase: Math.random() * 6.28,
     }));
   }
 
-  /** Called every frame even when in 3D so the CRT TV stays alive! */
   update(dt, input, isActive, callbacks) {
     this.time += dt;
 
@@ -50,10 +51,25 @@ export class PixelHouse {
     }
 
     if (this.doorOpen && this.doorProgress < 1) {
-      this.doorProgress = Math.min(1, this.doorProgress + dt * 2.4);
+      this.doorProgress = Math.min(1, this.doorProgress + dt * 2.1);
     }
 
     if (!isActive || !this.player.present) {
+      this.render();
+      return { prompt: null };
+    }
+
+    // If walking through the open doorway into Act II
+    if (this.exiting) {
+      this.player.vx = 42;
+      this.player.facing = 1;
+      this.player.x += this.player.vx * dt;
+      this.player.walkPhase += dt * 9.5;
+      this.player.walkBlend = Math.min(1, this.player.walkBlend + dt * 6);
+      if (this.player.x > 224) {
+        this.player.present = false;
+        callbacks.onExitDoor();
+      }
       this.render();
       return { prompt: null };
     }
@@ -62,54 +78,66 @@ export class PixelHouse {
     if (input.has('KeyA') || input.has('ArrowLeft')) move -= 1;
     if (input.has('KeyD') || input.has('ArrowRight')) move += 1;
 
-    const speed = 58;
-    this.player.vx = move * speed;
-    this.player.x = Math.max(24, Math.min(206, this.player.x + this.player.vx * dt));
+    const targetVx = move * 56;
+    this.player.vx += (targetVx - this.player.vx) * Math.min(1, dt * 14);
+    const maxX = this.doorOpen ? 216 : 204;
+    this.player.x = Math.max(22, Math.min(maxX, this.player.x + this.player.vx * dt));
 
+    const speedRatio = Math.min(1, Math.abs(this.player.vx) / 56);
     if (move !== 0) {
       this.player.facing = move;
-      this.player.walkPhase += dt * 11;
+    }
+    if (speedRatio > 0.12) {
+      this.player.walkPhase += dt * (8.5 + speedRatio * 2.5);
+      this.player.walkBlend = Math.min(1, this.player.walkBlend + dt * 10);
       this.stepTimer -= dt;
       if (this.stepTimer <= 0) {
-        this.stepTimer = 0.28;
-        playSfx('stepWood', { volume: 0.25, pitchVar: 0.12 });
+        this.stepTimer = 0.30;
+        playFootstep('wood', { volume: 0.28 });
       }
     } else {
-      this.player.walkPhase = 0;
+      this.player.walkBlend = Math.max(0, this.player.walkBlend - dt * 10);
+      this.stepTimer = Math.min(this.stepTimer, 0.08);
     }
 
-    // Check nearby interactive objects
+    // Interactive objects
     let prompt = null;
     const px = this.player.x;
-    if (Math.abs(px - 196) < 22) {
+    if (Math.abs(px - 208) < 24) {
       prompt = this.doorOpen ? '[E] Step Outside' : '[E] Open Front Door';
       if (input.consumeInteract()) {
         if (!this.doorOpen) {
           this.doorOpen = true;
           playSfx('door', { volume: 0.55 });
-          callbacks.onStory('The doorway glows brighter than it should.');
+          callbacks.onStory('Warm daylight pours in from the street outside.');
         } else {
-          this.player.present = false;
-          callbacks.onExitDoor();
+          this.exiting = true;
+          playFootstep('wood', { volume: 0.32 });
         }
       }
-    } else if (Math.abs(px - 88) < 18) {
-      prompt = '[E] Look at Clock';
+    } else if (Math.abs(px - 166) < 16) {
+      prompt = '[E] Examine Framed Photo';
       if (input.consumeInteract()) {
-        playSfx('click', { volume: 0.3 });
-        callbacks.onStory('It ticks, though the hands never seem to reach the hour.');
+        playSfx('click', { volume: 0.28 });
+        callbacks.onStory('A snowy ridge above the clouds. You do not remember taking it.');
       }
-    } else if (Math.abs(px - 132) < 18) {
+    } else if (Math.abs(px - 126) < 20) {
       prompt = '[E] Look Out Window';
       if (input.consumeInteract()) {
-        playSfx('click', { volume: 0.3 });
-        callbacks.onStory('Flat clouds drifting across a flat sky. Everything feels painted.');
+        playSfx('click', { volume: 0.28 });
+        callbacks.onStory('A quiet afternoon sky. Somewhere beyond the glass, a long street waits.');
       }
-    } else if (Math.abs(px - 42) < 18) {
-      prompt = '[E] Inspect Lamp';
+    } else if (Math.abs(px - 78) < 16) {
+      prompt = '[E] Check Wall Clock';
       if (input.consumeInteract()) {
-        playSfx('click', { volume: 0.3 });
-        callbacks.onStory('A warm hum. Almost like static behind glass.');
+        playSfx('click', { volume: 0.28 });
+        callbacks.onStory('Four-fifteen. The hands twitch, never quite advancing.');
+      }
+    } else if (Math.abs(px - 36) < 16) {
+      prompt = '[E] Inspect Floor Lamp';
+      if (input.consumeInteract()) {
+        playSfx('click', { volume: 0.28 });
+        callbacks.onStory('A faint phosphor hum vibrates through the shade.');
       }
     }
 
@@ -117,161 +145,274 @@ export class PixelHouse {
     return { prompt };
   }
 
+  /** Crisp pixel-aligned Bresenham line so articulated limbs never detach! */
+  pixelLine(c, x0, y0, x1, y1, thickness = 2) {
+    x0 = Math.round(x0);
+    y0 = Math.round(y0);
+    x1 = Math.round(x1);
+    y1 = Math.round(y1);
+    const dx = Math.abs(x1 - x0);
+    const dy = Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1;
+    const sy = y0 < y1 ? 1 : -1;
+    let err = dx - dy;
+    while (true) {
+      c.fillRect(x0, y0, thickness, thickness);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = err * 2;
+      if (e2 > -dy) { err -= dy; x0 += sx; }
+      if (e2 < dx) { err += dx; y0 += sy; }
+    }
+  }
+
   render() {
     const c = this.ctx;
     const w = this.w, h = this.h;
     const t = this.time;
 
-    // 1. Warm minimalist cream plaster wall
-    c.fillStyle = '#efe8d8';
-    c.fillRect(0, 0, w, 118);
+    // 1. Warm minimalist plaster wall with subtle horizontal banding
+    c.fillStyle = '#efe7d6';
+    c.fillRect(0, 0, w, 126);
+    c.fillStyle = '#e7dec9';
+    c.fillRect(0, 96, w, 30);
 
-    // Subtle ceiling trim
-    c.fillStyle = '#dfd5c0';
+    // Crown molding / ceiling trim
+    c.fillStyle = '#dcd1ba';
     c.fillRect(0, 0, w, 14);
-    c.fillStyle = '#c8bca5';
+    c.fillStyle = '#c5b89e';
     c.fillRect(0, 14, w, 2);
 
-    // 2. Wooden plank floor + baseboard
-    c.fillStyle = '#c9b492';
-    c.fillRect(0, 118, w, 32);
-    c.fillStyle = '#b49c78';
-    c.fillRect(0, 118, w, 3);
-    for (let y = 126; y < h; y += 8) {
-      c.fillStyle = '#ba9f79';
+    // Subtle baseboard
+    c.fillStyle = '#d6cab2';
+    c.fillRect(0, 120, w, 6);
+    c.fillStyle = '#bfb196';
+    c.fillRect(0, 120, w, 1);
+
+    // 2. Warm oak plank floor
+    c.fillStyle = '#c7af8a';
+    c.fillRect(0, 126, w, 34);
+    c.fillStyle = '#b19771';
+    c.fillRect(0, 126, w, 2);
+    for (let y = 133; y < h; y += 7) {
+      c.fillStyle = '#b99f79';
       c.fillRect(0, y, w, 1);
+      for (let x = ((y * 13) % 40); x < w; x += 48) {
+        c.fillRect(x, y, 1, 7);
+      }
     }
 
-    // 3. Floor lamp (left) with warm light cone
-    c.fillStyle = 'rgba(255, 224, 148, 0.22)';
+    // Woven minimalist rug under sofa
+    c.fillStyle = '#9c5a46';
+    c.fillRect(54, 131, 68, 12);
+    c.fillStyle = '#b66e56';
+    c.fillRect(57, 133, 62, 8);
+    c.fillStyle = '#e5d4b7';
+    c.fillRect(60, 135, 56, 4);
+
+    // 3. Diagonal sunlit shaft from window onto floor
+    c.fillStyle = 'rgba(255, 244, 210, 0.16)';
     c.beginPath();
-    c.moveTo(37, 74); c.lineTo(18, 118); c.lineTo(58, 118); c.lineTo(43, 74);
+    c.moveTo(108, 76);
+    c.lineTo(146, 76);
+    c.lineTo(166, 136);
+    c.lineTo(118, 136);
     c.closePath();
     c.fill();
-    c.fillStyle = '#3b3732';
-    c.fillRect(39, 74, 2, 44);
-    c.fillRect(34, 116, 12, 2);
-    c.fillStyle = '#e5a957';
-    c.fillRect(33, 64, 14, 10);
-    c.fillStyle = '#f8df9c';
-    c.fillRect(35, 66, 10, 6);
 
-    // 4. Minimalist terracotta sofa
-    c.fillStyle = '#b85c42';
-    c.fillRect(54, 96, 44, 18);
-    c.fillStyle = '#cf7257';
-    c.fillRect(56, 98, 40, 12);
-    c.fillStyle = '#994832';
-    c.fillRect(52, 102, 5, 14);
-    c.fillRect(95, 102, 5, 14);
-    c.fillStyle = '#3b3732';
-    c.fillRect(55, 114, 2, 4);
-    c.fillRect(95, 114, 2, 4);
+    // 4. Floor lamp (left) with warm glow cone
+    c.fillStyle = 'rgba(255, 224, 146, 0.20)';
+    c.beginPath();
+    c.moveTo(31, 78); c.lineTo(12, 126); c.lineTo(54, 126); c.lineTo(39, 78);
+    c.closePath();
+    c.fill();
+    c.fillStyle = '#36322d';
+    c.fillRect(34, 78, 2, 48);
+    c.fillRect(29, 124, 12, 2);
+    c.fillStyle = '#e3a552';
+    c.fillRect(28, 66, 14, 12);
+    c.fillStyle = '#fae19e';
+    c.fillRect(30, 68, 10, 8);
 
-    // 5. Ticking pixel wall clock
-    c.fillStyle = '#3b3732';
-    c.fillRect(82, 42, 14, 14);
-    c.fillStyle = '#faf7f0';
-    c.fillRect(84, 44, 10, 10);
-    c.fillStyle = '#3b3732';
-    c.fillRect(88, 46, 2, 4);
+    // 5. Minimalist terracotta sofa
+    c.fillStyle = '#ad553d';
+    c.fillRect(56, 102, 52, 20);
+    c.fillStyle = '#c86a4f';
+    c.fillRect(59, 104, 46, 13);
+    c.fillStyle = '#8e422e';
+    c.fillRect(54, 108, 5, 14);
+    c.fillRect(105, 108, 5, 14);
+    // Throw pillow
+    c.fillStyle = '#e6d8be';
+    c.fillRect(62, 106, 9, 9);
+    c.fillStyle = '#36322d';
+    c.fillRect(58, 122, 2, 4);
+    c.fillRect(104, 122, 2, 4);
+
+    // 6. Ticking wall clock
+    c.fillStyle = '#36322d';
+    c.fillRect(72, 42, 14, 14);
+    c.fillStyle = '#faf6ee';
+    c.fillRect(74, 44, 10, 10);
+    c.fillStyle = '#36322d';
+    c.fillRect(78, 46, 2, 4);
     const secTick = Math.floor(t * 2) % 4;
-    const hx = [90, 91, 88, 86][secTick];
+    const hx = [80, 81, 78, 76][secTick];
     const hy = [48, 50, 51, 49][secTick];
-    c.fillStyle = '#c45335';
+    c.fillStyle = '#c24e32';
     c.fillRect(hx, hy, 2, 2);
 
-    // 6. Sunlit Window with drifting pixel clouds
-    c.fillStyle = '#3b3732';
-    c.fillRect(116, 36, 36, 38);
-    c.fillStyle = '#bcd6e0';
-    c.fillRect(118, 38, 32, 34);
-    const cloudX = Math.floor((t * 5) % 44) - 10;
-    c.fillStyle = '#f7f4ec';
-    c.fillRect(118 + Math.max(0, Math.min(22, cloudX)), 46, 10, 4);
-    c.fillRect(118 + Math.max(0, Math.min(24, cloudX + 2)), 44, 6, 2);
-    // Window frame mullions
-    c.fillStyle = '#3b3732';
-    c.fillRect(133, 38, 2, 34);
-    c.fillRect(118, 54, 32, 2);
+    // 7. Sunlit Window with drifting pixel clouds
+    c.fillStyle = '#36322d';
+    c.fillRect(106, 36, 42, 40);
+    c.fillStyle = '#b9d6e4';
+    c.fillRect(108, 38, 38, 36);
+    c.fillStyle = '#dcebf2';
+    c.fillRect(108, 62, 38, 12);
+    const cloudX = Math.floor((t * 4.5) % 48) - 10;
+    c.fillStyle = '#fbf8f0';
+    c.fillRect(108 + Math.max(0, Math.min(26, cloudX)), 46, 12, 4);
+    c.fillRect(108 + Math.max(0, Math.min(28, cloudX + 2)), 44, 7, 2);
+    // Mullions
+    c.fillStyle = '#36322d';
+    c.fillRect(126, 38, 2, 36);
+    c.fillRect(108, 55, 38, 2);
 
-    // 7. Potted plant
-    c.fillStyle = '#c46d4e';
-    c.fillRect(160, 106, 10, 12);
-    c.fillStyle = '#5d8a5b';
-    c.fillRect(162, 96, 6, 10);
-    c.fillRect(159, 99, 4, 5);
-    c.fillRect(167, 98, 4, 6);
+    // 8. Framed miniature mountain photograph on wall (foreshadowing Act III!)
+    c.fillStyle = '#36322d';
+    c.fillRect(157, 46, 20, 16);
+    c.fillStyle = '#f5f2ea';
+    c.fillRect(158, 47, 18, 14);
+    c.fillStyle = '#a8c2d1';
+    c.fillRect(160, 49, 14, 10);
+    c.fillStyle = '#5a636b';
+    c.fillRect(161, 55, 12, 4);
+    c.fillRect(164, 53, 6, 2);
+    c.fillStyle = '#f8f6f0';
+    c.fillRect(165, 52, 4, 2);
 
-    // 8. Front Door (right side) — glows softly when opened!
-    const dx = 188, dy = 66, dw = 26, dh = 52;
-    c.fillStyle = '#3b3732';
+    // Potted plant below photo
+    c.fillStyle = '#bf684a';
+    c.fillRect(162, 113, 10, 13);
+    c.fillStyle = '#558553';
+    c.fillRect(164, 102, 6, 11);
+    c.fillRect(160, 105, 5, 6);
+    c.fillRect(169, 104, 5, 7);
+
+    // 9. Front Door (right side)
+    const dx = 198, dy = 68, dw = 28, dh = 58;
+    c.fillStyle = '#36322d';
     c.fillRect(dx - 2, dy - 2, dw + 4, dh + 2);
 
     if (this.doorOpen) {
-      // Bright luminous void outside the door (the CRT screen exit!)
-      const pulse = 0.85 + 0.15 * Math.sin(t * 4);
-      c.fillStyle = `rgba(255, 248, 224, ${pulse})`;
+      // Warm sunlit open street glow outside the door!
+      const pulse = 0.88 + 0.12 * Math.sin(t * 3.5);
+      c.fillStyle = `rgba(255, 245, 218, ${pulse})`;
       c.fillRect(dx, dy, dw, dh);
-      // Door swinging inward
-      const slabW = Math.max(4, Math.round(dw * (1 - this.doorProgress * 0.82)));
-      c.fillStyle = '#6f523a';
+      // Warm golden light spill on floor
+      c.fillStyle = 'rgba(255, 242, 204, 0.24)';
+      c.fillRect(dx - 16, dy + dh, dw + 16, 12);
+      // Door leaf swinging open
+      const slabW = Math.max(4, Math.round(dw * (1 - this.doorProgress * 0.84)));
+      c.fillStyle = '#6c4f38';
       c.fillRect(dx + dw - slabW, dy, slabW, dh);
     } else {
-      c.fillStyle = '#8b6647';
+      c.fillStyle = '#8a6445';
       c.fillRect(dx, dy, dw, dh);
-      c.fillStyle = '#755438';
-      c.fillRect(dx + 4, dy + 5, dw - 8, 18);
-      c.fillRect(dx + 4, dy + 28, dw - 8, 18);
+      c.fillStyle = '#735135';
+      c.fillRect(dx + 4, dy + 6, dw - 8, 20);
+      c.fillRect(dx + 4, dy + 31, dw - 8, 21);
       c.fillStyle = '#e8c783';
-      c.fillRect(dx + 4, dy + 26, 3, 3);
+      c.fillRect(dx + 4, dy + 28, 3, 3);
     }
 
-    // 9. Pixel Stick Figure Player (drawn only while still inside the 2D house!)
+    // 10. Cohesive Articulated Pixel Stickman
     if (this.player.present) {
-      this.drawStickman(c, Math.round(this.player.x), Math.round(this.player.y));
+      this.drawStickman(c, this.player.x, this.player.y);
     }
 
-    // 10. Floating pixel dust motes
-    c.fillStyle = 'rgba(255, 250, 232, 0.55)';
+    // 11. Floating dust motes
+    c.fillStyle = 'rgba(255, 250, 232, 0.52)';
     for (const d of this.dust) {
       const py = d.y + Math.sin(t * 1.4 + d.phase) * 3;
       c.fillRect(Math.round(d.x), Math.round(py), 1, 1);
     }
   }
 
-  drawStickman(c, x, y) {
-    const moving = Math.abs(this.player.vx) > 1;
-    const stride = moving ? Math.round(Math.sin(this.player.walkPhase) * 4) : 0;
-    const bob = moving ? Math.abs(Math.round(Math.cos(this.player.walkPhase))) : 0;
+  /**
+   * Articulated, completely connected pixel stickman:
+   * - Both legs pivot cleanly from the hip (pelvis) to each foot.
+   * - Both arms pivot cleanly from the shoulder in natural counter-phase.
+   * - ZERO detached limbs at any frame!
+   */
+  drawStickman(c, fx, fy) {
+    const x = Math.round(fx);
+    const y = Math.round(fy);
+    const blend = this.player.walkBlend;
+    const phase = this.player.walkPhase;
     const dir = this.player.facing;
 
+    // Gentle natural bounce when walking
+    const bob = Math.round(Math.abs(Math.sin(phase)) * 1.6 * blend);
+
+    // Hip & shoulder anchor points (single connected skeleton!)
+    const hipX = x;
+    const hipY = y - 10 - bob;
+    const shoulderX = x;
+    const shoulderY = y - 18 - bob;
+
+    // Foot positions smoothly orbiting beneath hip
+    const swing = Math.sin(phase) * 4.5 * blend;
+    const liftL = Math.max(0, Math.cos(phase)) * 2.2 * blend;
+    const liftR = Math.max(0, -Math.cos(phase)) * 2.2 * blend;
+
+    const footLX = hipX - 1.5 - swing;
+    const footLY = y - 1 - liftL;
+    const footRX = hipX + 1.5 + swing;
+    const footRY = y - 1 - liftR;
+
+    // Hand positions swinging in natural counter-phase to legs
+    const armSwing = Math.sin(phase) * 4.0 * blend;
+    const handLX = shoulderX - 3 + armSwing;
+    const handLY = shoulderY + 6 - Math.abs(armSwing) * 0.25;
+    const handRX = shoulderX + 3 - armSwing;
+    const handRY = shoulderY + 6 - Math.abs(armSwing) * 0.25;
+
     // Ground shadow
-    c.fillStyle = 'rgba(34, 30, 26, 0.22)';
-    c.fillRect(x - 5, y, 10, 2);
+    c.fillStyle = 'rgba(30, 26, 22, 0.22)';
+    c.fillRect(x - 6, y, 12, 2);
 
-    c.fillStyle = '#1e1d1b';
-    // Legs
-    c.fillRect(x - 2 - stride, y - 6, 2, 6);
-    c.fillRect(x + 1 + stride, y - 6, 2, 6);
-    // Torso
-    c.fillRect(x - 1, y - 15 - bob, 2, 10);
-    // Arms
-    c.fillRect(x - 4 - Math.round(stride * 0.5), y - 13 - bob, 3, 2);
-    c.fillRect(x + 1 + Math.round(stride * 0.5), y - 13 - bob, 3, 2);
+    // Back arm & back leg (slightly softer ink for depth)
+    c.fillStyle = '#2d2b28';
+    this.pixelLine(c, hipX, hipY, footLX, footLY, 2);
+    this.pixelLine(c, shoulderX, shoulderY, handLX, handLY, 2);
 
-    // Crisp circular pixel head
-    const hy = y - 24 - bob;
-    c.fillStyle = '#1e1d1b';
+    // Connected torso spine
+    c.fillStyle = '#1b1a18';
+    c.fillRect(x - 1, shoulderY, 2, (hipY - shoulderY) + 2);
+
+    // Front leg & front arm
+    this.pixelLine(c, hipX, hipY, footRX, footRY, 2);
+    this.pixelLine(c, shoulderX, shoulderY, handRX, handRY, 2);
+
+    // Crisp circular pixel head anchored right atop the neck
+    const hy = shoulderY - 9;
+    c.fillStyle = '#1b1a18';
     c.fillRect(x - 4, hy, 8, 9);
     c.fillRect(x - 5, hy + 1, 10, 7);
     c.fillStyle = '#faf7f0';
     c.fillRect(x - 3, hy + 1, 6, 7);
     c.fillRect(x - 4, hy + 2, 8, 5);
-    // Eyes
-    c.fillStyle = '#1e1d1b';
+
+    // Eyes (with occasional natural blink!)
+    const blinking = (this.time % 4.3) > 4.18;
+    c.fillStyle = '#1b1a18';
     const ex = dir > 0 ? x : x - 3;
-    c.fillRect(ex, hy + 3, 1, 2);
-    c.fillRect(ex + 2, hy + 3, 1, 2);
+    if (blinking) {
+      c.fillRect(ex, hy + 4, 2, 1);
+      c.fillRect(ex + 2, hy + 4, 2, 1);
+    } else {
+      c.fillRect(ex, hy + 3, 1, 2);
+      c.fillRect(ex + 2, hy + 3, 1, 2);
+    }
   }
 }
