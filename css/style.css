@@ -55,7 +55,14 @@ html, body {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   pointer-events: none;
-  transition: opacity 0.65s ease;
+  transform: scale(1);
+  transition: opacity 0.65s ease, transform 1.45s cubic-bezier(0.36, 0.04, 0.18, 1);
+  will-change: transform, opacity;
+}
+
+#canvas-2d.door-zoom {
+  transform: scale(14);
+  opacity: 0;
 }
 
 /* Subtle CRT scanline & glass vignette when inside Act I */
@@ -526,13 +533,13 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(2px, 0.55vw, 8px);
-  padding: 0 3vw;
-  max-width: 96vw;
+  gap: clamp(3px, 0.65vw, 10px);
+  padding: 0 2vw;
+  max-width: 98vw;
 }
 
 .t-letter {
-  height: clamp(68px, 14.5vw, 200px);
+  height: clamp(92px, 16.5vw, 245px);
   width: auto;
   display: block;
   object-fit: contain;
@@ -540,11 +547,39 @@ html, body {
   animation: letterFloat var(--dur, 5.8s) ease-in-out var(--del, 0s) infinite alternate;
 }
 
+.t-letter-tv-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform;
+  animation: letterFloat var(--dur, 6.2s) ease-in-out var(--del, 0s) infinite alternate;
+}
+
+.t-letter-tv-wrap .t-letter-tv {
+  position: relative;
+  z-index: 2;
+  animation: tvPulse 3.6s ease-in-out infinite alternate;
+  mix-blend-mode: screen;
+  opacity: 0.72;
+}
+
+#title-tv-canvas {
+  position: absolute;
+  top: 18%;
+  left: 14%;
+  width: 72%;
+  height: 64%;
+  border-radius: 16%;
+  z-index: 1;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  filter: contrast(1.06) brightness(0.96) saturate(0.92);
+  box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.75);
+}
+
 .t-letter-tv {
-  filter: drop-shadow(0 0 18px rgba(190, 240, 212, 0.28));
-  animation:
-    letterFloat var(--dur, 6.2s) ease-in-out var(--del, 0s) infinite alternate,
-    tvPulse 3.6s ease-in-out infinite alternate;
+  filter: drop-shadow(0 0 22px rgba(190, 240, 212, 0.34));
 }
 
 @keyframes letterFloat {
@@ -553,17 +588,17 @@ html, body {
 }
 
 @keyframes tvPulse {
-  0%   { filter: drop-shadow(0 0 14px rgba(185, 240, 210, 0.22)); }
-  100% { filter: drop-shadow(0 0 28px rgba(205, 250, 224, 0.48)); }
+  0%   { filter: drop-shadow(0 0 16px rgba(185, 240, 210, 0.24)); }
+  100% { filter: drop-shadow(0 0 32px rgba(205, 250, 224, 0.52)); }
 }
 
-.title-screen.zooming .t-letter {
+.title-screen.zooming .t-letter,
+.title-screen.zooming .t-letter-tv-wrap {
   animation-play-state: paused;
 }
 
 .title-screen.zooming .title-zoom-wrap {
-  transform: scale(16.5);
-  filter: brightness(1.35);
+  transform: scale(15.5);
 }
 
 .crt-static-veil {

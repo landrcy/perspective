@@ -109,7 +109,8 @@ export class PixelHouse {
         if (!this.doorOpen) {
           this.doorOpen = true;
           playSfx('door', { volume: 0.55 });
-          callbacks.onStory('Warm daylight pours in from the street outside.');
+          if (callbacks.onDoorOpened) callbacks.onDoorOpened();
+          callbacks.onStory('Through the open doorway, a real sunlit street stretches into the distance.');
         } else {
           this.exiting = true;
           playFootstep('wood', { volume: 0.32 });
@@ -298,21 +299,19 @@ export class PixelHouse {
     c.fillRect(160, 105, 5, 6);
     c.fillRect(169, 104, 5, 7);
 
-    // 9. Front Door (right side)
+    // 9. Front Door (right side) — punches a true transparent portal to the live 3D Street when open!
     const dx = 198, dy = 68, dw = 28, dh = 58;
     c.fillStyle = '#36322d';
     c.fillRect(dx - 2, dy - 2, dw + 4, dh + 2);
 
     if (this.doorOpen) {
-      // Warm sunlit open street glow outside the door!
-      const pulse = 0.88 + 0.12 * Math.sin(t * 3.5);
-      c.fillStyle = `rgba(255, 245, 218, ${pulse})`;
-      c.fillRect(dx, dy, dw, dh);
-      // Warm golden light spill on floor
-      c.fillStyle = 'rgba(255, 242, 204, 0.24)';
+      // Clear doorway pixels to alpha=0 so the LIVE 3D Street & Porch renders straight through!
+      c.clearRect(dx, dy, dw, dh);
+      // Warm golden light spill on interior floor
+      c.fillStyle = 'rgba(255, 242, 204, 0.22)';
       c.fillRect(dx - 16, dy + dh, dw + 16, 12);
-      // Door leaf swinging open
-      const slabW = Math.max(4, Math.round(dw * (1 - this.doorProgress * 0.84)));
+      // Wooden door leaf swinging open to the right
+      const slabW = Math.max(3, Math.round(dw * (1 - this.doorProgress * 0.88)));
       c.fillStyle = '#6c4f38';
       c.fillRect(dx + dw - slabW, dy, slabW, dh);
     } else {

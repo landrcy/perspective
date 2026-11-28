@@ -8,11 +8,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=4" />
+  <link rel="stylesheet" href="css/style.css?v=5" />
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
       }
     }
   </script>
@@ -106,9 +107,12 @@
     <div class="title-screen" id="title-screen" role="button" tabindex="0" aria-label="Perspective">
       <div class="title-zoom-wrap" id="title-zoom-wrap">
         <div class="title-letters-row" id="title-letters-row">
-          <img src="assets/letters/letter_0.png" alt="P" class="t-letter" style="--dur:5.4s;--del:-0.2s;--dy:-5px;--rot:-0.8deg" draggable="false" />
-          <img src="assets/letters/letter_1.png" alt="E" class="t-letter t-letter-tv" id="title-crt-e" style="--dur:6.2s;--del:-1.4s;--dy:-4px;--rot:0.5deg" draggable="false" />
-          <img src="assets/letters/letter_2.png" alt="R" class="t-letter" style="--dur:5.8s;--del:-2.6s;--dy:-6px;--rot:-0.6deg" draggable="false" />
+          <img src="assets/letters/letter_0.png" alt="P" class="t-letter" style="--dur:5.4s;--del:-0.2s;--dy:-6px;--rot:-0.8deg" draggable="false" />
+          <div class="t-letter-tv-wrap" id="title-crt-e" style="--dur:6.2s;--del:-1.4s;--dy:-5px;--rot:0.5deg">
+            <canvas id="title-tv-canvas" width="256" height="160" aria-hidden="true"></canvas>
+            <img src="assets/letters/letter_1.png" alt="E" class="t-letter t-letter-tv" draggable="false" />
+          </div>
+          <img src="assets/letters/letter_2.png" alt="R" class="t-letter" style="--dur:5.8s;--del:-2.6s;--dy:-7px;--rot:-0.6deg" draggable="false" />
           <img src="assets/letters/letter_3.png" alt="S" class="t-letter" style="--dur:6.5s;--del:-0.9s;--dy:-5px;--rot:0.9deg" draggable="false" />
           <img src="assets/letters/letter_4.png" alt="P" class="t-letter" style="--dur:5.2s;--del:-3.1s;--dy:-6px;--rot:-0.7deg" draggable="false" />
           <img src="assets/letters/letter_5.png" alt="E" class="t-letter" style="--dur:6.0s;--del:-1.8s;--dy:-5px;--rot:0.6deg" draggable="false" />
@@ -156,6 +160,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=4"></script>
+  <script type="module" src="js/app.js?v=5"></script>
 </body>
 </html>

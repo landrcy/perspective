@@ -1,110 +1,214 @@
 /* ==========================================================================
-   world-3d.js — Perspective 3D World Engine (Acts II, III, IV, V)
-   Acts:
-     II  street   — Step out the front door of a real 3D house -> Long open
-                    street -> Table with lone mountaintop photograph
-     III mountain — Huge rough gravelly mountaintop -> Cliff edge ->
-                    Parachute first -> Goggles -> Corner reflection whiteout
-     IV  lab      — Camera pulls back from white light onto a Lab Coat ->
-                    Put on Lab Coat -> Walk to Advanced Microscope -> Look in
-     V   atom     — View Atom through microscope -> Glass cracks & shatters ->
-                    Fall through quantum void -> Land & walk on an Electron!
+   world-3d.js — Perspective Realistic PBR 3D World Engine (Acts II, III, IV, V)
+   Features:
+     - Three.js PMREMGenerator + RoomEnvironment for true PBR specular reflections
+     - Procedural high-res albedo + bump maps (clapboard, shingles, wood grain,
+       asphalt aggregate, rugged alpine gravel, terrazzo tile, woven cotton)
+     - Photorealistic 360° alpine mountain & cloud-sea panorama (Act III)
+     - Zero-cut live transitions across all 5 acts!
    ========================================================================== */
 
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { playSfx, playFootstep } from './sfx.js';
 
-function clamp(v, lo, hi) {
-  return Math.max(lo, Math.min(hi, v));
-}
-
-function lerp(a, b, t) {
-  return a + (b - a) * t;
-}
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function lerp(a, b, t) { return a + (b - a) * t; }
 
 /* ==========================================================================
-   Procedural High-Res Canvas Textures (Consistent Tactile Minimalism)
+   High-Res Procedural PBR Texture & Bump Map Generators
    ========================================================================== */
-function makeAsphaltTexture() {
+function makeAsphaltTextures() {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 512;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#383a3f';
+  ctx.fillStyle = '#2d3035';
   ctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 16000; i++) {
+
+  // Subtle darker tire-track wear bands
+  ctx.fillStyle = 'rgba(18, 20, 24, 0.28)';
+  ctx.fillRect(108, 0, 74, 512);
+  ctx.fillRect(330, 0, 74, 512);
+
+  // Fine mineral aggregate noise
+  for (let i = 0; i < 26000; i++) {
     const x = Math.random() * 512;
     const y = Math.random() * 512;
-    const v = 46 + Math.floor(Math.random() * 28);
+    const v = 34 + Math.floor(Math.random() * 34);
     ctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
     ctx.fillRect(x, y, 2, 2);
   }
-  // Subtle center dashed warm-cream road stripe
-  ctx.fillStyle = 'rgba(224, 206, 162, 0.55)';
-  ctx.fillRect(250, 32, 12, 190);
-  ctx.fillRect(250, 290, 12, 190);
+  // Subtle weathered road cracks
+  ctx.strokeStyle = 'rgba(16, 17, 20, 0.45)';
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < 6; i++) {
+    ctx.beginPath();
+    let cx = Math.random() * 512, cy = Math.random() * 512;
+    ctx.moveTo(cx, cy);
+    for (let s = 0; s < 5; s++) {
+      cx += (Math.random() - 0.5) * 44;
+      cy += Math.random() * 36;
+      ctx.lineTo(cx, cy);
+    }
+    ctx.stroke();
+  }
+  // Warm weathered dashed road stripe
+  ctx.fillStyle = 'rgba(218, 195, 138, 0.72)';
+  ctx.fillRect(250, 28, 12, 185);
+  ctx.fillRect(250, 286, 12, 185);
+
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(1, 24);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+
+  const bump = new THREE.CanvasTexture(c);
+  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+  bump.repeat.set(1, 24);
+  return { map, bump };
+}
+
+function makeClapboardTexture(baseHex = '#ede6d8') {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 16) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.11)';
+    ctx.fillRect(0, y + 14, 256, 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillRect(0, y, 256, 1);
+  }
   const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 22);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-function makeGravelTexture() {
+function makeShingleTexture() {
   const c = document.createElement('canvas');
-  c.width = 512; c.height = 512;
+  c.width = 256; c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#4e4c49';
-  ctx.fillRect(0, 0, 512, 512);
-  // Rough gravelly scree & pebbles
-  for (let i = 0; i < 22000; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    const r = 1 + Math.random() * 3.2;
-    const base = 52 + Math.floor(Math.random() * 58);
-    const warm = Math.floor(Math.random() * 10);
-    ctx.fillStyle = `rgb(${base + warm},${base + Math.floor(warm * 0.6)},${base})`;
-    ctx.fillRect(x, y, r, r * 0.8);
-  }
-  // Darker rock crevices
-  for (let i = 0; i < 420; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    ctx.fillStyle = 'rgba(22, 21, 20, 0.35)';
-    ctx.fillRect(x, y, 4 + Math.random() * 10, 2 + Math.random() * 5);
+  ctx.fillStyle = '#3e3d3b';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let row = 0; row < 16; row++) {
+    const y = row * 16;
+    const off = (row % 2) * 16;
+    for (let x = -16; x < 256; x += 32) {
+      const shade = 52 + ((row * 13 + x * 7) % 18);
+      ctx.fillStyle = `rgb(${shade},${shade - 1},${shade - 2})`;
+      ctx.fillRect(x + off + 1, y + 1, 30, 14);
+    }
   }
   const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(8, 8);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 3);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-function makeLabTileTexture() {
+function makeWoodGrainTexture(baseA = '#63432c', baseB = '#4e331f') {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = baseA;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = baseB;
+  for (let y = 0; y < 256; y += 3) {
+    ctx.globalAlpha = 0.22 + Math.random() * 0.25;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(85, y + Math.sin(y * 0.08) * 4, 170, y - Math.cos(y * 0.06) * 4, 256, y);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeGravelTextures() {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 512;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#eceef0';
+  ctx.fillStyle = '#474542';
   ctx.fillRect(0, 0, 512, 512);
-  // Subtle terrazzo speckle
-  for (let i = 0; i < 4500; i++) {
-    const v = 210 + Math.floor(Math.random() * 32);
-    ctx.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
+
+  // Layered mineral scree, granite chips & pebbles
+  for (let i = 0; i < 32000; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const r = 1 + Math.random() * 3.8;
+    const base = 44 + Math.floor(Math.random() * 76);
+    const warm = Math.floor(Math.random() * 14);
+    ctx.fillStyle = `rgb(${base + warm},${base + Math.floor(warm * 0.65)},${base})`;
+    ctx.fillRect(x, y, r, r * (0.65 + Math.random() * 0.5));
+  }
+  // Darker crevice shadows for sharp bump relief
+  for (let i = 0; i < 650; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    ctx.fillStyle = 'rgba(18, 17, 16, 0.42)';
+    ctx.fillRect(x, y, 4 + Math.random() * 11, 2 + Math.random() * 6);
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(9, 9);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+
+  const bump = new THREE.CanvasTexture(c);
+  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+  bump.repeat.set(9, 9);
+  return { map, bump };
+}
+
+function makeLabTileTextures() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#eaeef2';
+  ctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 7000; i++) {
+    const v = 204 + Math.floor(Math.random() * 40);
+    ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
     ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
   }
-  // Clean architectural tile grid
-  ctx.strokeStyle = 'rgba(170, 178, 188, 0.45)';
+  ctx.strokeStyle = 'rgba(148, 158, 172, 0.55)';
   ctx.lineWidth = 2;
   for (let p = 0; p <= 512; p += 128) {
     ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 512); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(512, p); ctx.stroke();
   }
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(6, 7);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+
+  const bump = new THREE.CanvasTexture(c);
+  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+  bump.repeat.set(6, 7);
+  return { map, bump };
+}
+
+function makeCottonBumpTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#d8d8d8';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = 'rgba(180,180,180,0.45)';
+  for (let i = 0; i < 256; i += 3) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
+  }
   const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 7);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(5, 8);
   return tex;
 }
 
@@ -113,65 +217,117 @@ function makeElectronSurfaceTexture() {
   c.width = 512; c.height = 256;
   const ctx = c.getContext('2d');
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, '#78e6ff');
-  grad.addColorStop(0.5, '#2b88c9');
-  grad.addColorStop(1, '#123e72');
+  grad.addColorStop(0, '#96f2ff');
+  grad.addColorStop(0.45, '#2b90d9');
+  grad.addColorStop(1, '#0e3468');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 256);
 
-  ctx.strokeStyle = 'rgba(200, 248, 255, 0.32)';
-  ctx.lineWidth = 2;
-  for (let y = 16; y < 256; y += 22) {
+  // Glowing luminous electric plasma lines
+  for (let y = 10; y < 256; y += 16) {
+    ctx.strokeStyle = y % 32 === 0 ? 'rgba(225, 252, 255, 0.55)' : 'rgba(140, 230, 255, 0.28)';
+    ctx.lineWidth = y % 32 === 0 ? 2.4 : 1.3;
     ctx.beginPath();
-    for (let x = 0; x <= 512; x += 16) {
-      const wy = y + Math.sin(x * 0.045 + y) * 5;
+    for (let x = 0; x <= 512; x += 12) {
+      const wy = y + Math.sin(x * 0.04 + y * 0.3) * 6 + Math.cos(x * 0.09) * 2;
       if (x === 0) ctx.moveTo(x, wy); else ctx.lineTo(x, wy);
     }
     ctx.stroke();
   }
   const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-function makeLabDiagramTexture() {
+function makeRadialGlowTexture(inner = 'rgba(255,220,150,1)', mid = 'rgba(255,150,60,0.35)') {
   const c = document.createElement('canvas');
-  c.width = 512; c.height = 320;
+  c.width = 256; c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#f6f8fa';
-  ctx.fillRect(0, 0, 512, 320);
-  ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(10, 10, 492, 300);
-
-  // Subtle Bohr-style atomic orbital chart
-  ctx.save();
-  ctx.translate(256, 160);
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 2;
-  for (const ang of [0, Math.PI / 3, -Math.PI / 3]) {
-    ctx.save();
-    ctx.rotate(ang);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 120, 42, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-  ctx.fillStyle = '#0ea5e9';
-  ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#1e293b';
-  ctx.beginPath(); ctx.arc(105, -22, 6, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(-96, 30, 6, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-
-  ctx.fillStyle = '#64748b';
-  ctx.font = '14px monospace';
-  ctx.fillText('FIG. 04 — SUBATOMIC ORBITAL GEOMETRY', 26, 36);
+  const g = ctx.createRadialGradient(128, 128, 4, 128, 128, 126);
+  g.addColorStop(0, inner);
+  g.addColorStop(0.32, mid);
+  g.addColorStop(0.7, 'rgba(255,130,40,0.06)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function makeLabMonitorTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 320;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0c1622';
+  ctx.fillRect(0, 0, 512, 320);
+
+  // Subtle oscilloscope & orbital telemetry UI
+  ctx.strokeStyle = 'rgba(90, 210, 255, 0.22)';
+  ctx.lineWidth = 1;
+  for (let x = 24; x < 488; x += 32) {
+    ctx.beginPath(); ctx.moveTo(x, 24); ctx.lineTo(x, 296); ctx.stroke();
+  }
+  for (let y = 24; y < 296; y += 32) {
+    ctx.beginPath(); ctx.moveTo(24, y); ctx.lineTo(488, y); ctx.stroke();
+  }
+  ctx.save();
+  ctx.translate(180, 165);
+  ctx.strokeStyle = '#6ce2ff';
+  ctx.lineWidth = 2;
+  for (const ang of [0, Math.PI / 3, -Math.PI / 3]) {
+    ctx.save(); ctx.rotate(ang);
+    ctx.beginPath(); ctx.ellipse(0, 0, 92, 32, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#ffaa44';
+  ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = '#8ce4ff';
+  ctx.font = '14px monospace';
+  ctx.fillText('OPTICAL MAGNIFICATION: 10,000,000x', 28, 42);
+  ctx.fillText('ELECTRON SHELL: STABLE', 310, 118);
+  ctx.fillText('SPECIMEN: ATOMIC CORE', 310, 144);
+  ctx.fillText('LENS PRESSURE: NOMINAL', 310, 170);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeGoldenSkyDome(topHex = '#7fa7d0', midHex = '#d5dfe8', horizonHex = '#f5dec2') {
+  const geo = new THREE.SphereGeometry(260, 32, 20);
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      uTop: { value: new THREE.Color(topHex) },
+      uMid: { value: new THREE.Color(midHex) },
+      uHor: { value: new THREE.Color(horizonHex) },
+    },
+    vertexShader: `
+      varying vec3 vPos;
+      void main() {
+        vPos = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTop;
+      uniform vec3 uMid;
+      uniform vec3 uHor;
+      varying vec3 vPos;
+      void main() {
+        float h = normalize(vPos).y;
+        vec3 col = mix(uHor, uMid, smoothstep(-0.04, 0.24, h));
+        col = mix(col, uTop, smoothstep(0.22, 0.78, h));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  return new THREE.Mesh(geo, mat);
 }
 
 /* ==========================================================================
@@ -186,10 +342,15 @@ export class World3D {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 1.04;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-    this.camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.05, 450);
+    // Real Physically-Based Environment Lighting (gives chrome, glass, tiles & goggles realistic reflections!)
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+
+    this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.05, 520);
     this.raycaster = new THREE.Raycaster();
     this.texLoader = new THREE.TextureLoader();
 
@@ -209,25 +370,40 @@ export class World3D {
     this.bounds = { minX: -10, maxX: 10, minZ: -10, maxZ: 10 };
     this.surface = 'street';
 
-    // Act-specific interactive state
+    // Act-specific state
     this.photoPicked = false;
     this.hasParachute = false;
     this.hasGoggles = false;
     this.hasLabCoat = false;
 
-    // Choreographed camera animations
     this.camAnim = null;
     this.atomState = null;
 
+    const asphalt = makeAsphaltTextures();
+    const gravel = makeGravelTextures();
+    const labTile = makeLabTileTextures();
+
     this.textures = {
-      asphalt: makeAsphaltTexture(),
-      gravel: makeGravelTexture(),
-      labTile: makeLabTileTexture(),
+      asphaltMap: asphalt.map,
+      asphaltBump: asphalt.bump,
+      gravelMap: gravel.map,
+      gravelBump: gravel.bump,
+      labTileMap: labTile.map,
+      labTileBump: labTile.bump,
+      shingles: makeShingleTexture(),
+      woodWalnut: makeWoodGrainTexture('#5a3b25', '#3d2515'),
+      woodPorch: makeWoodGrainTexture('#a58b6b', '#7f6649'),
+      cottonBump: makeCottonBumpTexture(),
       electron: makeElectronSurfaceTexture(),
-      labDiagram: makeLabDiagramTexture(),
+      labMonitor: makeLabMonitorTexture(),
+      glowWarm: makeRadialGlowTexture('rgba(255,226,162,1)', 'rgba(255,152,62,0.42)'),
+      glowCyan: makeRadialGlowTexture('rgba(195,248,255,1)', 'rgba(64,205,255,0.42)'),
       mountainPhoto: this.texLoader.load('assets/mountaintop_photo.jpg'),
+      mountainHorizon: this.texLoader.load('assets/mountain_horizon.jpg'),
     };
     this.textures.mountainPhoto.colorSpace = THREE.SRGBColorSpace;
+    this.textures.mountainHorizon.colorSpace = THREE.SRGBColorSpace;
+    this.textures.mountainHorizon.wrapS = THREE.RepeatWrapping;
 
     window.addEventListener('resize', () => this.resize());
   }
@@ -252,7 +428,7 @@ export class World3D {
     this.camAnim = null;
     this.atomState = null;
     this.vel.set(0, 0, 0);
-    this.camera.fov = 64;
+    this.camera.fov = 62;
     this.camera.updateProjectionMatrix();
 
     if (dimKey === 'street') {
@@ -266,238 +442,370 @@ export class World3D {
     }
   }
 
+  /** Renders current 3D scene passively (used when live 3D Street is seen through the open 2D pixel doorway!) */
+  renderPreview() {
+    if (!this.scene) return;
+    this.camera.position.copy(this.pos);
+    this.camera.rotation.order = 'YXZ';
+    this.camera.rotation.y = this.yaw;
+    this.camera.rotation.x = this.pitch;
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Helper: Realistic multi-paned architectural house window with warm lit interior */
+  createDetailedWindow(w, h) {
+    const g = new THREE.Group();
+    const frameMat = new THREE.MeshStandardMaterial({ color: '#f6f3ec', roughness: 0.55 });
+    const shutterMat = new THREE.MeshStandardMaterial({ color: '#39464d', roughness: 0.72 });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: '#ffdca6',
+      emissive: '#e8b670',
+      emissiveIntensity: 0.25,
+      roughness: 0.12,
+      metalness: 0.1,
+      clearcoat: 1.0,
+    });
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glassMat);
+    g.add(pane);
+
+    // Outer frame + center mullions
+    const bars = [
+      [w + 0.12, 0.07, 0, h / 2],
+      [w + 0.12, 0.09, 0, -h / 2],
+      [0.07, h, -w / 2, 0],
+      [0.07, h, w / 2, 0],
+      [w, 0.04, 0, 0],
+      [0.04, h, 0, 0],
+    ];
+    for (const [bw, bh, bx, by] of bars) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.06), frameMat);
+      m.position.set(bx, by, 0.02);
+      g.add(m);
+    }
+    // Flanking shutters
+    for (const side of [-1, 1]) {
+      const sh = new THREE.Mesh(new THREE.BoxGeometry(w * 0.34, h + 0.04, 0.04), shutterMat);
+      sh.position.set(side * (w * 0.5 + w * 0.2), 0, 0.01);
+      g.add(sh);
+    }
+    return g;
+  }
+
+  /** Helper: Organic multi-cluster realistic tree */
+  createRealisticTree(seed) {
+    const g = new THREE.Group();
+    const trunkMat = new THREE.MeshStandardMaterial({ map: this.textures.woodWalnut, roughness: 0.92 });
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.24, 2.6, 10), trunkMat);
+    trunk.position.y = 1.3;
+    trunk.castShadow = true;
+    g.add(trunk);
+
+    const greens = ['#4b6642', '#58744c', '#3f5737', '#627d52'];
+    const clusters = [
+      [0, 3.4, 0, 1.45],
+      [-0.75, 2.95, 0.45, 1.05],
+      [0.72, 3.05, -0.38, 1.1],
+      [0.25, 3.95, 0.35, 0.95],
+      [-0.45, 3.65, -0.55, 0.9],
+    ];
+    clusters.forEach(([cx, cy, cz, r], i) => {
+      const mat = new THREE.MeshStandardMaterial({
+        color: greens[(seed + i) % greens.length],
+        roughness: 0.9,
+      });
+      const leaf = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 2), mat);
+      leaf.position.set(cx, cy, cz);
+      leaf.scale.set(1.08, 0.86, 1.04);
+      leaf.castShadow = true;
+      leaf.receiveShadow = true;
+      g.add(leaf);
+    });
+    return g;
+  }
+
   /* ========================================================================
-     ACT II: THE STREET — Stepping out the front door of a real 3D house
+     ACT II: THE STREET — Realistic Golden-Hour House -> Open Street -> Table & Photo
      ======================================================================== */
   buildStreetScene({ fromHouse = false } = {}) {
     this.photoPicked = false;
     this.surface = 'street';
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#dbe4ec');
-    scene.fog = new THREE.FogExp2('#dde4ea', 0.0115);
+    scene.environment = this.envTex;
+    scene.environmentIntensity = 0.52;
+    scene.fog = new THREE.FogExp2('#e4dfd5', 0.0095);
+    scene.add(makeGoldenSkyDome('#6d97c4', '#cedbe5', '#f3dec2'));
 
-    // Warm golden late-afternoon consistent lighting
-    const hemi = new THREE.HemisphereLight('#f2f6ff', '#8b7f6e', 0.92);
+    // Warm golden-hour directional sunlight + sky/ground fill
+    const hemi = new THREE.HemisphereLight('#dce9f7', '#786e60', 0.85);
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight('#fff2d6', 2.15);
-    sun.position.set(28, 36, -18);
+    const sun = new THREE.DirectionalLight('#ffedd0', 2.35);
+    sun.position.set(34, 28, -26);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = 120;
-    const sc = 36;
+    sun.shadow.camera.far = 140;
+    const sc = 42;
     sun.shadow.camera.left = -sc; sun.shadow.camera.right = sc;
     sun.shadow.camera.top = sc; sun.shadow.camera.bottom = -sc;
-    sun.shadow.bias = -0.0005;
+    sun.shadow.bias = -0.0004;
     scene.add(sun);
 
-    // 1. Long Open Street (asphalt road stretching to horizon)
-    const roadMat = new THREE.MeshStandardMaterial({ map: this.textures.asphalt, roughness: 0.88, metalness: 0.04 });
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(11, 210), roadMat);
+    // 1. Realistic Asphalt Street with aggregate bump & subtle sheen
+    const roadMat = new THREE.MeshStandardMaterial({
+      map: this.textures.asphaltMap,
+      bumpMap: this.textures.asphaltBump,
+      bumpScale: 0.025,
+      roughness: 0.78,
+      metalness: 0.08,
+    });
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(11, 220), roadMat);
     road.rotation.x = -Math.PI / 2;
-    road.position.set(0, 0, -90);
+    road.position.set(0, 0, -95);
     road.receiveShadow = true;
     scene.add(road);
 
-    // Sidewalks & curbs on both sides
-    const concreteMat = new THREE.MeshStandardMaterial({ color: '#cbc6bc', roughness: 0.92 });
-    const grassMat = new THREE.MeshStandardMaterial({ color: '#7d8c69', roughness: 0.95 });
+    const concreteMat = new THREE.MeshStandardMaterial({ color: '#cac4b9', roughness: 0.88 });
+    const grassMat = new THREE.MeshStandardMaterial({ color: '#697a54', roughness: 0.95 });
     for (const side of [-1, 1]) {
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.16, 210), concreteMat);
-      curb.position.set(side * 5.65, 0.08, -90);
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 220), concreteMat);
+      curb.position.set(side * 5.64, 0.08, -95);
       curb.receiveShadow = true;
       scene.add(curb);
 
-      const walk = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 210), concreteMat);
-      walk.position.set(side * 7.1, 0.07, -90);
+      const walk = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.13, 220), concreteMat);
+      walk.position.set(side * 7.05, 0.065, -95);
       walk.receiveShadow = true;
       scene.add(walk);
 
-      const lawn = new THREE.Mesh(new THREE.PlaneGeometry(46, 210), grassMat);
+      const lawn = new THREE.Mesh(new THREE.PlaneGeometry(54, 220), grassMat);
       lawn.rotation.x = -Math.PI / 2;
-      lawn.position.set(side * 31.4, 0.02, -90);
+      lawn.position.set(side * 35.3, 0.02, -95);
       lawn.receiveShadow = true;
       scene.add(lawn);
     }
 
-    // 2. YOUR REAL 3D HOUSE directly behind you (at z = +6.5, facing -Z down the street!)
+    // 2. YOUR REAL 3D HOUSE directly behind you (clapboard siding, shingled roof, real front porch & door)
     const houseGroup = new THREE.Group();
-    const sidingMat = new THREE.MeshStandardMaterial({ color: '#efe8d8', roughness: 0.86 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: '#faf7f0', roughness: 0.72 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: '#4c4945', roughness: 0.85 });
-    const woodMat = new THREE.MeshStandardMaterial({ color: '#7d5b3e', roughness: 0.78 });
-    const porchMat = new THREE.MeshStandardMaterial({ color: '#b59c7d', roughness: 0.85 });
+    const yourSiding = new THREE.MeshStandardMaterial({ map: makeClapboardTexture('#eee7d8'), roughness: 0.82 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: '#faf7f1', roughness: 0.65 });
+    const roofMat = new THREE.MeshStandardMaterial({ map: this.textures.shingles, roughness: 0.85 });
+    const woodDoorMat = new THREE.MeshStandardMaterial({ map: this.textures.woodWalnut, roughness: 0.62 });
+    const porchWoodMat = new THREE.MeshStandardMaterial({ map: this.textures.woodPorch, roughness: 0.78 });
 
-    // Main house body
-    const houseBody = new THREE.Mesh(new THREE.BoxGeometry(11, 5.4, 7), sidingMat);
-    houseBody.position.set(0, 2.7, 9.6);
+    const houseBody = new THREE.Mesh(new THREE.BoxGeometry(11.6, 5.6, 7.4), yourSiding);
+    houseBody.position.set(0, 2.8, 9.8);
     houseBody.castShadow = true;
     houseBody.receiveShadow = true;
     houseGroup.add(houseBody);
 
-    // Pitched roof
-    const roofGeo = new THREE.ConeGeometry(8.6, 2.8, 4);
-    const roof = new THREE.Mesh(roofGeo, roofMat);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(9.2, 3.0, 4), roofMat);
     roof.rotation.y = Math.PI / 4;
-    roof.position.set(0, 6.8, 9.6);
+    roof.position.set(0, 7.05, 9.8);
     roof.castShadow = true;
     houseGroup.add(roof);
 
-    // Front Porch deck + steps down to walkway
-    const porch = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.36, 3.2), porchMat);
-    porch.position.set(0, 0.18, 4.6);
+    // Front Porch deck, steps, columns & railings
+    const porch = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.36, 3.4), porchWoodMat);
+    porch.position.set(0, 0.18, 4.5);
     porch.receiveShadow = true;
     houseGroup.add(porch);
 
-    const step1 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.18, 0.55), porchMat);
-    step1.position.set(0, 0.09, 2.75);
+    const step1 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.18, 0.56), porchWoodMat);
+    step1.position.set(0, 0.09, 2.6);
     step1.receiveShadow = true;
     houseGroup.add(step1);
 
-    // Porch roof overhang & slender minimalist columns
-    const overhang = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.22, 3.4), trimMat);
-    overhang.position.set(0, 3.55, 4.6);
+    const overhang = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.24, 3.6), trimMat);
+    overhang.position.set(0, 3.6, 4.5);
     overhang.castShadow = true;
     houseGroup.add(overhang);
 
-    for (const px of [-3.0, -1.35, 1.35, 3.0]) {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.2, 0.18), trimMat);
-      col.position.set(px, 1.95, 3.25);
+    for (const px of [-3.2, -1.35, 1.35, 3.2]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.25, 0.18), trimMat);
+      col.position.set(px, 1.98, 3.05);
       col.castShadow = true;
       houseGroup.add(col);
     }
 
-    // Real House Open Front Doorway (warm glowing interior behind you!)
-    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.55, 2.55, 0.18), trimMat);
-    doorFrame.position.set(0, 1.62, 6.08);
+    // Open front doorway behind you
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.56, 2.58, 0.2), trimMat);
+    doorFrame.position.set(0, 1.64, 6.1);
     houseGroup.add(doorFrame);
 
     const warmInterior = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.32, 2.38),
-      new THREE.MeshBasicMaterial({ color: '#f5e4bc' })
+      new THREE.PlaneGeometry(1.34, 2.40),
+      new THREE.MeshBasicMaterial({ color: '#f7e6bf' })
     );
-    warmInterior.position.set(0, 1.56, 6.0);
+    warmInterior.position.set(0, 1.58, 6.01);
     warmInterior.rotation.y = Math.PI;
     houseGroup.add(warmInterior);
 
-    // Swung-open wooden front door leaf
-    const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.36, 0.08), woodMat);
-    doorLeaf.position.set(0.68, 1.56, 5.45);
-    doorLeaf.rotation.y = 0.78;
+    const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.26, 2.38, 0.08), woodDoorMat);
+    doorLeaf.position.set(0.68, 1.58, 5.42);
+    doorLeaf.rotation.y = 0.82;
     doorLeaf.castShadow = true;
     houseGroup.add(doorLeaf);
 
-    // Front walkway connecting porch to the open street
-    const walkway = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 5.0), concreteMat);
+    // Windows on your house facade
+    for (const wx of [-3.6, 3.6]) {
+      const win = this.createDetailedWindow(1.35, 1.55);
+      win.position.set(wx, 2.15, 6.06);
+      win.rotation.y = Math.PI;
+      houseGroup.add(win);
+    }
+
+    const walkway = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 5.2), concreteMat);
     walkway.rotation.x = -Math.PI / 2;
-    walkway.position.set(0, 0.03, 0.2);
+    walkway.position.set(0, 0.03, 0.1);
     walkway.receiveShadow = true;
     houseGroup.add(walkway);
 
-    // Warm porch lantern light
-    const porchLight = new THREE.PointLight('#ffe0a3', 1.6, 8);
-    porchLight.position.set(0, 3.1, 4.9);
-    houseGroup.add(porchLight);
     scene.add(houseGroup);
 
-    // 3. Quiet Minimalist Streetscape (distant houses, streetlights, trees along the long open street)
-    const pastelColors = ['#e8e1d5', '#dfe4e6', '#e6dcd4', '#e3e4dd'];
-    const poleMat = new THREE.MeshStandardMaterial({ color: '#3b3f45', roughness: 0.5, metalness: 0.6 });
-    const lampGlowMat = new THREE.MeshBasicMaterial({ color: '#fff3d4' });
-    const trunkMat = new THREE.MeshStandardMaterial({ color: '#5c4b3c', roughness: 0.9 });
-    const foliageMat = new THREE.MeshStandardMaterial({ color: '#617a56', roughness: 0.9 });
+    // 3. Detailed Architectural Neighborhood Lining the Long Open Street
+    const sidingPalettes = ['#e8e1d3', '#dde2e5', '#e6dbd0', '#dfe2da'];
+    const sidingMats = sidingPalettes.map((hex) => new THREE.MeshStandardMaterial({
+      map: makeClapboardTexture(hex),
+      roughness: 0.84,
+    }));
+    const poleMat = new THREE.MeshStandardMaterial({ color: '#2b3036', roughness: 0.35, metalness: 0.82 });
+    const brickMat = new THREE.MeshStandardMaterial({ color: '#7d4b3d', roughness: 0.9 });
 
-    for (let z = -12; z >= -140; z -= 22) {
+    for (let idx = 0, z = -12; z >= -145; z -= 22, idx++) {
       for (const side of [-1, 1]) {
-        // Minimalist silhouette house set back from the street
-        const hW = 8 + ((Math.abs(z) * 7) % 4);
-        const hH = 4.6 + ((Math.abs(z) * 3) % 2.4);
-        const m = new THREE.MeshStandardMaterial({
-          color: pastelColors[Math.abs(z + side * 3) % pastelColors.length],
-          roughness: 0.88,
-        });
-        const hb = new THREE.Mesh(new THREE.BoxGeometry(hW, hH, 8.5), m);
-        hb.position.set(side * 15.5, hH / 2, z);
-        hb.castShadow = true;
-        hb.receiveShadow = true;
-        scene.add(hb);
+        const hW = 8.4 + ((idx * 3 + (side > 0 ? 1 : 0)) % 3) * 1.1;
+        const hH = 5.2 + ((idx * 2) % 3) * 0.7;
+        const hD = 8.8;
+        const hx = side * 15.8;
 
-        const hr = new THREE.Mesh(new THREE.ConeGeometry(hW * 0.78, 2.2, 4), roofMat);
-        hr.rotation.y = Math.PI / 4;
-        hr.position.set(side * 15.5, hH + 1.1, z);
-        scene.add(hr);
+        const hg = new THREE.Group();
+        hg.position.set(hx, 0, z);
 
-        // Slender Streetlight along sidewalk
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 5.2, 8), poleMat);
-        pole.position.set(side * 6.05, 2.6, z + 6);
+        const body = new THREE.Mesh(new THREE.BoxGeometry(hW, hH, hD), sidingMats[(idx + (side > 0 ? 1 : 0)) % sidingMats.length]);
+        body.position.y = hH / 2;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        hg.add(body);
+
+        const hRoof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(hW, hD) * 0.76, 2.6, 4), roofMat);
+        hRoof.rotation.y = Math.PI / 4;
+        hRoof.position.y = hH + 1.3;
+        hRoof.castShadow = true;
+        hg.add(hRoof);
+
+        // Chimney
+        const chim = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.2, 0.8), brickMat);
+        chim.position.set(side * 1.4, hH + 1.4, -1.6);
+        hg.add(chim);
+
+        // Street-facing detailed windows + front door
+        const faceX = -side * (hW / 2 + 0.03);
+        const faceRotY = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+        for (const wz of [-2.4, 2.4]) {
+          const w1 = this.createDetailedWindow(1.15, 1.35);
+          w1.position.set(faceX, 2.2, wz);
+          w1.rotation.y = faceRotY;
+          hg.add(w1);
+        }
+        const fDoor = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.25, 1.1), woodDoorMat);
+        fDoor.position.set(faceX, 1.15, 0);
+        hg.add(fDoor);
+
+        scene.add(hg);
+
+        // Detailed Streetlamp with warm volumetric halo sprite
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.095, 5.4, 10), poleMat);
+        pole.position.set(side * 6.05, 2.7, z + 6);
         pole.castShadow = true;
         scene.add(pole);
 
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.07, 0.07), poleMat);
-        arm.position.set(side * 5.5, 5.15, z + 6);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.06, 0.06), poleMat);
+        arm.position.set(side * 5.45, 5.32, z + 6);
         scene.add(arm);
 
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), lampGlowMat);
-        bulb.position.set(side * 4.95, 5.08, z + 6);
-        scene.add(bulb);
+        const globe = new THREE.Mesh(
+          new THREE.SphereGeometry(0.14, 12, 12),
+          new THREE.MeshBasicMaterial({ color: '#fff4d6' })
+        );
+        globe.position.set(side * 4.86, 5.22, z + 6);
+        scene.add(globe);
 
-        // Minimalist tree
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 2.2, 8), trunkMat);
-        trunk.position.set(side * 9.6, 1.1, z - 5);
-        trunk.castShadow = true;
-        scene.add(trunk);
+        const halo = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: this.textures.glowWarm,
+            transparent: true,
+            opacity: 0.42,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        );
+        halo.scale.set(2.2, 2.2, 1);
+        halo.position.copy(globe.position);
+        scene.add(halo);
 
-        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.55, 1), foliageMat);
-        crown.position.set(side * 9.6, 3.1, z - 5);
-        crown.castShadow = true;
-        scene.add(crown);
+        // Organic Multi-Cluster Tree
+        const tree = this.createRealisticTree(idx * 3 + (side > 0 ? 1 : 0));
+        tree.position.set(side * 9.8, 0, z - 5);
+        scene.add(tree);
       }
     }
 
-    // 4. LONE WOODEN TABLE in the middle of the open street (at z = -22)
+    // 4. LONE FINELY-CRAFTED WALNUT TABLE in the middle of the street (z = -22)
     const tableGroup = new THREE.Group();
     tableGroup.position.set(0, 0, -22);
-    const walnutMat = new THREE.MeshStandardMaterial({ color: '#5c402c', roughness: 0.62, metalness: 0.05 });
+    const walnutMat = new THREE.MeshStandardMaterial({
+      map: this.textures.woodWalnut,
+      roughness: 0.44,
+      metalness: 0.06,
+    });
 
-    const top = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.07, 1.05), walnutMat);
-    top.position.y = 0.84;
+    const top = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.065, 1.08), walnutMat);
+    top.position.y = 0.85;
     top.castShadow = true;
     top.receiveShadow = true;
     tableGroup.add(top);
 
-    for (const lx of [-0.66, 0.66]) {
+    // Table apron rails under tabletop
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.09, 0.90), walnutMat);
+    apron.position.y = 0.78;
+    tableGroup.add(apron);
+
+    for (const lx of [-0.68, 0.68]) {
       for (const lz of [-0.42, 0.42]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.84, 0.065), walnutMat);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.024, 0.84, 10), walnutMat);
         leg.position.set(lx, 0.42, lz);
         leg.castShadow = true;
         tableGroup.add(leg);
       }
     }
 
-    // 5. THE LONE PHOTOGRAPH resting on the table (the ONLY object on it!)
+    // 5. THE LONE PHOTOGRAPH resting on the table (glossy archival print!)
     const photoGroup = new THREE.Group();
-    photoGroup.position.set(0, 0.882, 0.02);
-    photoGroup.rotation.y = 0.08;
+    photoGroup.position.set(0, 0.888, 0.02);
+    photoGroup.rotation.y = 0.09;
 
     const photoBorder = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.008, 0.27),
-      new THREE.MeshStandardMaterial({ color: '#f7f5f0', roughness: 0.45 })
+      new THREE.BoxGeometry(0.44, 0.007, 0.28),
+      new THREE.MeshStandardMaterial({ color: '#f8f5ee', roughness: 0.32 })
     );
     photoBorder.castShadow = true;
     photoGroup.add(photoBorder);
 
     const photoPrint = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.37, 0.21),
-      new THREE.MeshStandardMaterial({ map: this.textures.mountainPhoto, roughness: 0.35 })
+      new THREE.PlaneGeometry(0.39, 0.22),
+      new THREE.MeshPhysicalMaterial({
+        map: this.textures.mountainPhoto,
+        roughness: 0.18,
+        clearcoat: 0.65,
+      })
     );
     photoPrint.rotation.x = -Math.PI / 2;
-    photoPrint.position.y = 0.0055;
+    photoPrint.position.y = 0.0045;
     photoGroup.add(photoPrint);
 
-    // Invisible generous click/raycast hitbox around the photograph
     const photoHit = new THREE.Mesh(
-      new THREE.BoxGeometry(0.65, 0.32, 0.50),
+      new THREE.BoxGeometry(0.68, 0.34, 0.52),
       new THREE.MeshBasicMaterial({ visible: false })
     );
     photoHit.position.y = 0.12;
@@ -508,7 +816,7 @@ export class World3D {
 
     this.interactables.push({
       mesh: photoHit,
-      maxDist: 3.6,
+      maxDist: 3.8,
       getPrompt: () => (this.photoPicked ? null : '[E] Pick Up Photograph'),
       onInteract: (cb) => {
         if (this.photoPicked) return;
@@ -522,28 +830,27 @@ export class World3D {
     this.scene = scene;
     this.bounds = { minX: -5.0, maxX: 5.0, minZ: -64, maxZ: 5.1 };
     this.eyeHeight = 1.68;
-    this.yaw = 0; // Looking straight down the long open street (-Z)
+    this.yaw = 0;
     this.pitch = -0.04;
 
     if (fromHouse) {
-      // Smoothly step forward out of the house doorway onto the porch!
-      this.pos.set(0, this.eyeHeight, 5.4);
+      this.pos.set(0, this.eyeHeight, 5.2);
       this.camAnim = {
         t: 0,
-        dur: 1.45,
+        dur: 1.55,
         lockLook: true,
-        fromPos: new THREE.Vector3(0, this.eyeHeight, 5.4),
-        toPos: new THREE.Vector3(0, this.eyeHeight, 3.0),
+        fromPos: new THREE.Vector3(0, this.eyeHeight, 5.2),
+        toPos: new THREE.Vector3(0, this.eyeHeight, 2.7),
         fromYaw: 0, toYaw: 0,
         fromPitch: -0.02, toPitch: -0.04,
       };
     } else {
-      this.pos.set(0, this.eyeHeight, 3.0);
+      this.pos.set(0, this.eyeHeight, 2.7);
     }
   }
 
   /* ========================================================================
-     ACT III: THE MOUNTAINTOP — Huge rough gravelly summit, Parachute & Goggles
+     ACT III: THE MOUNTAINTOP — Photorealistic 360° Alpine Panorama + Rough Gravel Summit
      ======================================================================== */
   buildMountainScene() {
     this.hasParachute = false;
@@ -551,27 +858,42 @@ export class World3D {
     this.surface = 'gravel';
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#c8d9e8');
-    scene.fog = new THREE.FogExp2('#d7e1ea', 0.0052);
+    scene.environment = this.envTex;
+    scene.environmentIntensity = 0.62;
+    scene.fog = new THREE.FogExp2('#d5e2ee', 0.0022);
 
-    // Crisp high-altitude golden afternoon lighting
-    const hemi = new THREE.HemisphereLight('#d9ecff', '#5e564d', 0.95);
+    // Crisp alpine sky dome + Photorealistic 360° Alpine Mountain & Cloud-Sea Panorama!
+    scene.add(makeGoldenSkyDome('#6e9bc4', '#b4cde4', '#f2e4ce'));
+
+    const panoGeo = new THREE.CylinderGeometry(210, 210, 235, 64, 1, true);
+    const panoMat = new THREE.MeshBasicMaterial({
+      map: this.textures.mountainHorizon,
+      side: THREE.BackSide,
+      fog: false,
+    });
+    const pano = new THREE.Mesh(panoGeo, panoMat);
+    pano.position.set(0, 42, 0);
+    pano.rotation.y = Math.PI * 0.5;
+    scene.add(pano);
+
+    // Crisp alpine golden sunlight
+    const hemi = new THREE.HemisphereLight('#d9ecff', '#58524a', 0.92);
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight('#fff0cf', 2.4);
-    sun.position.set(45, 34, -30);
+    const sun = new THREE.DirectionalLight('#fff0cf', 2.5);
+    sun.position.set(48, 36, -28);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = 140;
-    const sc = 28;
+    sun.shadow.camera.far = 120;
+    const sc = 26;
     sun.shadow.camera.left = -sc; sun.shadow.camera.right = sc;
     sun.shadow.camera.top = sc; sun.shadow.camera.bottom = -sc;
-    sun.shadow.bias = -0.0005;
+    sun.shadow.bias = -0.0004;
     scene.add(sun);
 
-    // 1. Sculpted Rough Gravelly Mountaintop Summit Platform
-    const summitGeo = new THREE.PlaneGeometry(34, 34, 68, 68);
+    // 1. High-Resolution Bump-Mapped Rough Gravelly Mountaintop Summit
+    const summitGeo = new THREE.PlaneGeometry(34, 34, 96, 96);
     summitGeo.rotateX(-Math.PI / 2);
     const posAttr = summitGeo.attributes.position;
     for (let i = 0; i < posAttr.count; i++) {
@@ -579,208 +901,174 @@ export class World3D {
       const z = posAttr.getZ(i);
       const dist = Math.hypot(x * 0.95, (z + 2) * 0.9);
       let y = 0;
-      if (z < -12.5) {
-        // Dramatic sheer cliff drop-off on the north edge!
-        const drop = -12.5 - z;
-        y = -(drop * drop * 0.55 + drop * 1.4);
-      } else if (dist > 10.5) {
-        const edge = dist - 10.5;
-        y = -(edge * edge * 0.25);
+      if (z < -12.4) {
+        const drop = -12.4 - z;
+        y = -(drop * drop * 0.62 + drop * 1.6);
+      } else if (dist > 10.6) {
+        const edge = dist - 10.6;
+        y = -(edge * edge * 0.28);
       }
-      // Rough gravelly micro-undulations (gentle in walking zone, rugged at edges)
       const roughness = Math.min(1, dist / 9);
       const noise =
-        Math.sin(x * 0.65) * Math.cos(z * 0.72) * (0.14 + roughness * 0.45) +
-        Math.sin(x * 1.9 + z * 2.1) * 0.06;
+        Math.sin(x * 0.65) * Math.cos(z * 0.72) * (0.14 + roughness * 0.42) +
+        Math.sin(x * 2.3 + z * 2.5) * 0.055 +
+        Math.cos(x * 4.8 - z * 4.1) * 0.025;
       posAttr.setY(i, y + noise);
     }
     summitGeo.computeVertexNormals();
 
     const gravelMat = new THREE.MeshStandardMaterial({
-      map: this.textures.gravel,
-      roughness: 0.96,
-      metalness: 0.03,
-      flatShading: true,
+      map: this.textures.gravelMap,
+      bumpMap: this.textures.gravelBump,
+      bumpScale: 0.18,
+      roughness: 0.94,
+      metalness: 0.04,
     });
     const summit = new THREE.Mesh(summitGeo, gravelMat);
     summit.receiveShadow = true;
     summit.castShadow = true;
     scene.add(summit);
 
-    // Lower sheer mountain cliff skirt dropping down into the clouds
+    // Lower sheer rocky cliff wall dropping away beneath the summit
     const cliffSkirt = new THREE.Mesh(
-      new THREE.CylinderGeometry(13.5, 42, 48, 22, 6, true),
-      new THREE.MeshStandardMaterial({ color: '#454341', roughness: 0.95, flatShading: true })
+      new THREE.CylinderGeometry(13.2, 34, 42, 28, 6, true),
+      new THREE.MeshStandardMaterial({
+        map: this.textures.gravelMap,
+        bumpMap: this.textures.gravelBump,
+        bumpScale: 0.25,
+        color: '#6e6a64',
+        roughness: 0.95,
+      })
     );
-    cliffSkirt.position.set(0, -26.5, -1);
+    cliffSkirt.position.set(0, -23.5, -1);
     scene.add(cliffSkirt);
 
-    // 2. Scattered Rugged Alpine Boulders & Stone Cairn
-    const rockMat = new THREE.MeshStandardMaterial({ color: '#585652', roughness: 0.93, flatShading: true });
+    // 2. Weathered Alpine Granite Boulders, Scree & Stone Trail Cairn
+    const rockMat = new THREE.MeshStandardMaterial({
+      map: this.textures.gravelMap,
+      bumpMap: this.textures.gravelBump,
+      bumpScale: 0.14,
+      color: '#7a7772',
+      roughness: 0.92,
+    });
     const boulderCoords = [
-      [-5.2, -3.5, 1.3], [6.0, -4.8, 1.5], [-4.4, -10.2, 1.1],
-      [4.9, -9.8, 1.2], [-7.5, 2.0, 1.8], [7.2, 1.5, 1.6],
-      [-2.8, -11.9, 0.7], [3.6, -11.6, 0.85], [-6.2, -7.2, 1.1],
+      [-5.2, -3.5, 1.3], [6.0, -4.8, 1.45], [-4.4, -10.2, 1.05],
+      [4.9, -9.8, 1.2], [-7.5, 2.0, 1.75], [7.2, 1.5, 1.55],
+      [-2.8, -11.9, 0.72], [3.6, -11.6, 0.85], [-6.2, -7.2, 1.1],
     ];
     for (const [bx, bz, s] of boulderCoords) {
-      const b = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 1), rockMat);
-      b.scale.set(1.15, 0.68, 0.95);
-      b.position.set(bx, s * 0.25, bz);
+      const b = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 2), rockMat);
+      b.scale.set(1.18, 0.62, 0.94);
+      b.position.set(bx, s * 0.22, bz);
       b.rotation.set(bx, bz, bx * 0.5);
       b.castShadow = true;
       b.receiveShadow = true;
       scene.add(b);
     }
 
-    // Small loose gravel stones across the ridge
-    for (let i = 0; i < 65; i++) {
+    // Scattered scree pebbles & dry alpine grass tufts
+    const tuftMat = new THREE.MeshStandardMaterial({ color: '#7a7452', roughness: 0.95 });
+    for (let i = 0; i < 85; i++) {
       const rx = (Math.random() - 0.5) * 18;
       const rz = -12 + Math.random() * 19;
-      if (Math.abs(rx) < 1.8 && rz > -10 && rz < 4) continue; // Keep center walk path clear
-      const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11 + Math.random() * 0.14, 0), rockMat);
-      st.scale.set(1.2, 0.55, 1.0);
-      st.position.set(rx, 0.04, rz);
-      st.rotation.y = Math.random() * 6;
-      scene.add(st);
+      if (Math.abs(rx) < 1.8 && rz > -10 && rz < 4) continue;
+      if (i % 5 === 0) {
+        const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.28, 5), tuftMat);
+        tuft.position.set(rx, 0.10, rz);
+        tuft.rotation.z = (Math.random() - 0.5) * 0.3;
+        scene.add(tuft);
+      } else {
+        const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.09 + Math.random() * 0.13, 1), rockMat);
+        st.scale.set(1.25, 0.52, 1.0);
+        st.position.set(rx, 0.04, rz);
+        st.rotation.y = Math.random() * 6;
+        scene.add(st);
+      }
     }
 
-    // Stacked Alpine Cairn on the left ridge
+    // Stacked Alpine Stone Cairn
     for (let i = 0; i < 5; i++) {
-      const r = 0.52 - i * 0.085;
-      const st = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r, 0.22, 7), rockMat);
-      st.position.set(-3.4, 0.12 + i * 0.21, -7.8);
+      const r = 0.50 - i * 0.08;
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.86, r, 0.21, 9), rockMat);
+      st.position.set(-3.4, 0.12 + i * 0.20, -7.8);
       st.rotation.y = i * 0.9;
       st.castShadow = true;
       scene.add(st);
     }
 
-    // 3. Vast Sunlit Sea of Clouds visible right below the cliff edge
-    const cloudGroup = new THREE.Group();
-    const cloudMat = new THREE.MeshStandardMaterial({
-      color: '#fcf7ee',
-      roughness: 0.94,
-      emissive: '#e6dbc8',
-      emissiveIntensity: 0.22,
-    });
-    for (let i = 0; i < 90; i++) {
-      const angle = (i / 90) * Math.PI * 2 + (Math.random() - 0.5) * 0.18;
-      const radius = 22 + Math.random() * 130;
-      const puff = new THREE.Mesh(
-        new THREE.SphereGeometry(9 + Math.random() * 15, 10, 8),
-        cloudMat
-      );
-      puff.scale.set(2.0, 0.36, 1.5);
-      puff.position.set(
-        Math.cos(angle) * radius,
-        -12.5 - Math.random() * 7.5,
-        Math.sin(angle) * radius - 26
-      );
-      cloudGroup.add(puff);
-    }
-    scene.add(cloudGroup);
-    this.cloudGroup = cloudGroup;
-
-    // 4. Majestic Distant Jagged Mountain Ridges Encircling the Horizon
-    const peakMat = new THREE.MeshStandardMaterial({ color: '#6b7b8e', roughness: 0.92, flatShading: true });
-    const snowMat = new THREE.MeshStandardMaterial({ color: '#f3f6fa', roughness: 0.85, flatShading: true });
-    for (let i = 0; i < 28; i++) {
-      const ang = (i / 28) * Math.PI * 2;
-      const dist = 128 + (i % 3) * 30;
-      const h = 36 + ((i * 17) % 34);
-      const r = 34 + ((i * 11) % 26);
-      const pGeo = new THREE.ConeGeometry(r, h, 7, 3);
-      const pPos = pGeo.attributes.position;
-      for (let v = 0; v < pPos.count; v++) {
-        const py = pPos.getY(v);
-        if (py < h * 0.45) {
-          const jitter = Math.sin(v * 3.7 + i) * 4.2;
-          pPos.setX(v, pPos.getX(v) + jitter);
-          pPos.setZ(v, pPos.getZ(v) + Math.cos(v * 2.9 + i) * 4.2);
-        }
-      }
-      pGeo.computeVertexNormals();
-      const peak = new THREE.Mesh(pGeo, peakMat);
-      peak.position.set(Math.cos(ang) * dist, -18 + h * 0.5, Math.sin(ang) * dist - 18);
-      peak.scale.set(1.35, 1, 0.85);
-      peak.rotation.y = i * 1.1;
-      scene.add(peak);
-
-      // Jagged snow ridge cap
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.34, h * 0.34, 7), snowMat);
-      cap.position.set(peak.position.x, peak.position.y + h * 0.33, peak.position.z);
-      cap.scale.set(1.25, 1, 0.82);
-      cap.rotation.y = i * 1.1;
-      scene.add(cap);
-    }
-
-    // 5. FLAT EDGE BOULDER WITH PARACHUTE PACK & FLIGHT GOGGLES (right at the cliff edge!)
-    const gearBoulder = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.65, 0.72, 9), rockMat);
-    gearBoulder.position.set(1.45, 0.28, -11.3);
+    // 3. FLAT CLIFF-EDGE BOULDER WITH REALISTIC PARACHUTE PACK & FLIGHT GOGGLES
+    const gearBoulder = new THREE.Mesh(new THREE.CylinderGeometry(1.38, 1.68, 0.72, 14), rockMat);
+    gearBoulder.position.set(1.45, 0.28, -11.2);
     gearBoulder.castShadow = true;
     gearBoulder.receiveShadow = true;
     scene.add(gearBoulder);
 
-    // 5a. Parachute Pack (Pick up FIRST!)
+    // 3a. Parachute Pack (Pick up FIRST!)
     const parachuteGroup = new THREE.Group();
-    parachuteGroup.position.set(1.12, 0.65, -11.25);
+    parachuteGroup.position.set(1.12, 0.65, -11.15);
     parachuteGroup.rotation.y = -0.35;
 
-    const packCanvasMat = new THREE.MeshStandardMaterial({ color: '#c48642', roughness: 0.82 });
-    const strapMat = new THREE.MeshStandardMaterial({ color: '#2b2d30', roughness: 0.75 });
-    const buckleMat = new THREE.MeshStandardMaterial({ color: '#d4c39a', roughness: 0.3, metalness: 0.85 });
+    const packCanvasMat = new THREE.MeshStandardMaterial({
+      color: '#ba7e3d',
+      bumpMap: this.textures.cottonBump,
+      bumpScale: 0.03,
+      roughness: 0.82,
+    });
+    const strapMat = new THREE.MeshStandardMaterial({ color: '#24272b', roughness: 0.72 });
+    const buckleMat = new THREE.MeshStandardMaterial({ color: '#d8c89c', roughness: 0.22, metalness: 0.92 });
 
     const packMain = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.24, 0.62), packCanvasMat);
     packMain.position.y = 0.12;
     packMain.castShadow = true;
     parachuteGroup.add(packMain);
 
-    const packTop = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.08, 0.52), packCanvasMat);
+    const packTop = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.09, 0.52), packCanvasMat);
     packTop.position.y = 0.26;
     parachuteGroup.add(packTop);
 
     for (const sx of [-0.15, 0.15]) {
-      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.27, 0.65), strapMat);
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.28, 0.65), strapMat);
       strap.position.set(sx, 0.13, 0);
       parachuteGroup.add(strap);
       const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.06), buckleMat);
       buckle.position.set(sx, 0.27, 0.18);
       parachuteGroup.add(buckle);
     }
-    // Red/orange ripcord handle
     const ripcord = new THREE.Mesh(
       new THREE.TorusGeometry(0.045, 0.012, 8, 16),
-      new THREE.MeshStandardMaterial({ color: '#d94c38', roughness: 0.4, metalness: 0.3 })
+      new THREE.MeshStandardMaterial({ color: '#d94c38', roughness: 0.35, metalness: 0.4 })
     );
     ripcord.position.set(0.24, 0.22, 0.12);
     ripcord.rotation.y = Math.PI / 2;
     parachuteGroup.add(ripcord);
 
     const paraHit = new THREE.Mesh(
-      new THREE.BoxGeometry(0.75, 0.55, 0.85),
+      new THREE.BoxGeometry(0.76, 0.55, 0.86),
       new THREE.MeshBasicMaterial({ visible: false })
     );
     paraHit.position.y = 0.22;
     parachuteGroup.add(paraHit);
     scene.add(parachuteGroup);
 
-    // 5b. Alpine Flight Goggles (Pick up SECOND — triggers corner reflection whiteout!)
+    // 3b. Reflective Chrome & Leather Flight Goggles (Pick up SECOND!)
     const gogglesGroup = new THREE.Group();
-    gogglesGroup.position.set(1.92, 0.67, -11.38);
+    gogglesGroup.position.set(1.92, 0.67, -11.28);
     gogglesGroup.rotation.y = -0.65;
 
-    const rimMat = new THREE.MeshStandardMaterial({ color: '#a8b0b8', roughness: 0.25, metalness: 0.88 });
-    const lensMat = new THREE.MeshStandardMaterial({
-      color: '#dceeff',
+    const rimMat = new THREE.MeshStandardMaterial({ color: '#cfd6de', roughness: 0.16, metalness: 0.94 });
+    const lensMat = new THREE.MeshPhysicalMaterial({
+      color: '#e6f4ff',
       emissive: '#ffffff',
-      emissiveIntensity: 0.35,
-      roughness: 0.05,
-      metalness: 0.9,
+      emissiveIntensity: 0.22,
+      roughness: 0.04,
+      metalness: 0.85,
+      clearcoat: 1.0,
     });
     for (const gx of [-0.075, 0.075]) {
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.014, 10, 22), rimMat);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.014, 12, 24), rimMat);
       rim.position.set(gx, 0.06, 0.04);
       gogglesGroup.add(rim);
-      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.055, 20), lensMat);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.056, 22), lensMat);
       lens.position.set(gx, 0.06, 0.045);
       gogglesGroup.add(lens);
     }
@@ -839,43 +1127,51 @@ export class World3D {
     );
 
     this.scene = scene;
-    this.bounds = { minX: -7.5, maxX: 7.5, minZ: -11.4, maxZ: 6.5 };
+    this.bounds = { minX: -7.5, maxX: 7.5, minZ: -11.2, maxZ: 6.5 };
     this.eyeHeight = 1.72;
     this.pos.set(0, this.eyeHeight, 2.5);
-    this.yaw = 0; // Facing directly out toward the dramatic cliff edge & clouds
-    this.pitch = -0.10;
+    this.yaw = 0;
+    this.pitch = -0.09;
   }
 
   /* ========================================================================
-     ACT IV: THE LABORATORY — Camera zooms out from white -> Lab Coat -> Microscope
+     ACT IV: THE LABORATORY — PBR Realistic Modern Research Lab, Lab Coat & Microscope
      ======================================================================== */
   buildLabScene({ fromWhiteout = false } = {}) {
     this.hasLabCoat = false;
     this.surface = 'tile';
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#eef2f5');
-    scene.fog = new THREE.Fog('#eef2f5', 14, 34);
+    scene.background = new THREE.Color('#eaeff3');
+    scene.environment = this.envTex;
+    scene.environmentIntensity = 0.78;
+    scene.fog = new THREE.Fog('#eaeff3', 14, 34);
 
-    // Clean, sunlit modern scientific laboratory lighting
-    const hemi = new THREE.HemisphereLight('#ffffff', '#cfd8e3', 1.15);
+    const hemi = new THREE.HemisphereLight('#ffffff', '#c5d0dc', 0.95);
     scene.add(hemi);
 
-    const key = new THREE.DirectionalLight('#f8fbff', 1.55);
-    key.position.set(6, 9, 4);
+    const key = new THREE.DirectionalLight('#f8fbff', 1.45);
+    key.position.set(5, 9, 3);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
     key.shadow.bias = -0.0004;
     scene.add(key);
 
-    const stageGlow = new THREE.PointLight('#5ce1ff', 1.5, 6);
-    stageGlow.position.set(0, 1.45, -6.75);
+    const stageGlow = new THREE.PointLight('#5ce1ff', 1.8, 6.5);
+    stageGlow.position.set(0, 1.55, -6.75);
     scene.add(stageGlow);
 
-    // 1. Sleek Minimalist Laboratory Room
-    const wallMat = new THREE.MeshStandardMaterial({ color: '#f3f5f7', roughness: 0.85 });
-    const floorMat = new THREE.MeshStandardMaterial({ map: this.textures.labTile, roughness: 0.38, metalness: 0.08 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: '#cdd5de', roughness: 0.5, metalness: 0.25 });
+    // 1. Sleek Realistic Laboratory Architecture (Polished Terrazzo Tile, Architectural Wall Panels, Mullioned Frosted Windows)
+    const wallMat = new THREE.MeshStandardMaterial({ color: '#f2f5f8', roughness: 0.78 });
+    const panelMat = new THREE.MeshStandardMaterial({ color: '#e4e9ef', roughness: 0.68 });
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: this.textures.labTileMap,
+      bumpMap: this.textures.labTileBump,
+      bumpScale: 0.015,
+      roughness: 0.24,
+      metalness: 0.08,
+    });
+    const metalFrameMat = new THREE.MeshStandardMaterial({ color: '#39414a', roughness: 0.32, metalness: 0.8 });
 
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 18), floorMat);
     floor.rotation.x = -Math.PI / 2;
@@ -888,16 +1184,19 @@ export class World3D {
     ceiling.position.set(0, 4.2, -2.5);
     scene.add(ceiling);
 
-    // Recessed overhead linear LED panels
+    // Recessed overhead linear architectural light troffers
     const ledMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
     for (const lz of [-7.5, -2.5, 2.5]) {
-      const strip = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 0.35), ledMat);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.06, 0.46), metalFrameMat);
+      frame.position.set(0, 4.18, lz);
+      scene.add(frame);
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 0.34), ledMat);
       strip.rotation.x = Math.PI / 2;
-      strip.position.set(0, 4.18, lz);
+      strip.position.set(0, 4.145, lz);
       scene.add(strip);
     }
 
-    // Walls
+    // Walls + recessed architectural wainscot & baseboards
     const backWall = new THREE.Mesh(new THREE.PlaneGeometry(14, 4.2), wallMat);
     backWall.position.set(0, 2.1, -11.5);
     backWall.receiveShadow = true;
@@ -914,76 +1213,127 @@ export class World3D {
       sideWall.position.set(side * 7, 2.1, -2.5);
       sideWall.receiveShadow = true;
       scene.add(sideWall);
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 18), metalFrameMat);
+      base.position.set(side * 6.96, 0.09, -2.5);
+      scene.add(base);
     }
 
-    // Large Frosted Daylight Window on left wall
+    // Large Sunlit Architectural Frosted Window on left wall with aluminum mullions
     const frostedWin = new THREE.Mesh(
-      new THREE.PlaneGeometry(8.5, 2.6),
-      new THREE.MeshBasicMaterial({ color: '#f7fbff' })
+      new THREE.PlaneGeometry(9.2, 2.7),
+      new THREE.MeshBasicMaterial({ color: '#fafdff' })
     );
     frostedWin.rotation.y = Math.PI / 2;
-    frostedWin.position.set(-6.96, 2.3, -3.5);
+    frostedWin.position.set(-6.95, 2.35, -3.5);
     scene.add(frostedWin);
+    for (let mz = -8.1; mz <= 1.2; mz += 2.3) {
+      const mull = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.75, 0.07), metalFrameMat);
+      mull.position.set(-6.92, 2.35, mz);
+      scene.add(mull);
+    }
 
-    // Atomic Orbital Wall Diagram on back wall
-    const diagram = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.6, 1.65),
-      new THREE.MeshStandardMaterial({ map: this.textures.labDiagram, roughness: 0.6 })
+    // Wall-mounted Steel Reagent Shelves on right wall with colored glass chemical bottles
+    const bottleGlassAmber = new THREE.MeshPhysicalMaterial({ color: '#c46a20', transparent: true, opacity: 0.78, roughness: 0.08, clearcoat: 1 });
+    const bottleGlassBlue = new THREE.MeshPhysicalMaterial({ color: '#2b82c4', transparent: true, opacity: 0.72, roughness: 0.08, clearcoat: 1 });
+    for (const sy of [1.65, 2.35]) {
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 5.2), panelMat);
+      shelf.position.set(6.75, sy, -5.2);
+      shelf.castShadow = true;
+      scene.add(shelf);
+      for (let bz = -7.2; bz <= -3.2; bz += 0.65) {
+        const bH = 0.24 + ((Math.abs(bz * 10) % 3) * 0.06);
+        const bottle = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.055, 0.065, bH, 12),
+          (Math.round(bz * 2) % 2 === 0) ? bottleGlassAmber : bottleGlassBlue
+        );
+        bottle.position.set(6.72, sy + 0.025 + bH / 2, bz);
+        scene.add(bottle);
+      }
+    }
+
+    // Backlit Atomic Analysis Monitor on back wall
+    const monFrame = new THREE.Mesh(new THREE.BoxGeometry(2.65, 1.68, 0.09), metalFrameMat);
+    monFrame.position.set(-2.7, 2.25, -11.44);
+    scene.add(monFrame);
+    const monScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.48, 1.52),
+      new THREE.MeshBasicMaterial({ map: this.textures.labMonitor })
     );
-    diagram.position.set(-2.6, 2.25, -11.44);
-    scene.add(diagram);
+    monScreen.position.set(-2.7, 2.25, -11.39);
+    scene.add(monScreen);
 
-    // 2. LAB COAT STAND directly in front of you (z = -2.2) — Camera pulls back from its pure white fabric!
-    const steelMat = new THREE.MeshStandardMaterial({ color: '#b9c2cc', roughness: 0.28, metalness: 0.85 });
-    const standBase = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.06, 20), steelMat);
+    // 2. REALISTICALLY DRAPED WHITE LAB COAT ON STAINLESS-STEEL STAND (z = -2.2)
+    const steelMat = new THREE.MeshStandardMaterial({ color: '#c6cfd8', roughness: 0.22, metalness: 0.90 });
+    const standBase = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.06, 24), steelMat);
     standBase.position.set(0, 0.03, -2.2);
     scene.add(standBase);
 
-    const standPole = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 1.88, 12), steelMat);
-    standPole.position.set(0, 0.96, -2.2);
+    const standPole = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.036, 1.92, 16), steelMat);
+    standPole.position.set(0, 0.98, -2.2);
     standPole.castShadow = true;
     scene.add(standPole);
 
-    const hangerBar = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.03, 0.04), steelMat);
-    hangerBar.position.set(0, 1.86, -2.2);
+    const hangerBar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.66, 12), steelMat);
+    hangerBar.rotation.z = Math.PI / 2;
+    hangerBar.position.set(0, 1.88, -2.2);
     scene.add(hangerBar);
 
-    // Detailed Sculpted White Lab Coat hanging on the stand
     const coatGroup = new THREE.Group();
     coatGroup.position.set(0, 0, -2.2);
     const coatMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
-      emissive: '#f5f8fc',
-      emissiveIntensity: 0.14,
-      roughness: 0.82,
+      bumpMap: this.textures.cottonBump,
+      bumpScale: 0.012,
+      roughness: 0.78,
+      metalness: 0.02,
     });
-    const lapelMat = new THREE.MeshStandardMaterial({ color: '#edf1f6', roughness: 0.85 });
+    const seamMat = new THREE.MeshStandardMaterial({ color: '#dfe5ec', roughness: 0.82 });
+    const btnMat = new THREE.MeshStandardMaterial({ color: '#cfd6df', roughness: 0.25, metalness: 0.4 });
 
-    // Coat torso panels
-    const coatTorso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.18, 0.18), coatMat);
+    // Contoured tapered coat body (wider at hem, natural drape!)
+    const coatTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 1.24, 24), coatMat);
+    coatTorso.scale.set(1.18, 1, 0.44);
     coatTorso.position.set(0, 1.24, 0.02);
     coatTorso.castShadow = true;
     coatGroup.add(coatTorso);
 
-    // Left & right sleeves
+    // Sculpted shoulders
+    const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.34, 20, 12), coatMat);
+    shoulders.scale.set(1.16, 0.34, 0.44);
+    shoulders.position.set(0, 1.84, 0.02);
+    coatGroup.add(shoulders);
+
+    // Draped sleeves
     for (const sx of [-0.36, 0.36]) {
-      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.72, 10), coatMat);
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.072, 0.76, 14), coatMat);
       sleeve.position.set(sx, 1.44, 0.02);
-      sleeve.rotation.z = sx > 0 ? -0.14 : 0.14;
+      sleeve.rotation.z = sx > 0 ? -0.11 : 0.11;
       sleeve.castShadow = true;
       coatGroup.add(sleeve);
     }
 
-    // Crisp V-collar lapels + front pocket + buttons
-    for (const lx of [-0.11, 0.11]) {
-      const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.03), lapelMat);
-      lapel.position.set(lx, 1.66, 0.115);
-      lapel.rotation.z = lx > 0 ? 0.24 : -0.24;
+    // Crisp notched lapels, center placket seam, 3 buttons & side pockets
+    for (const lx of [-0.10, 0.10]) {
+      const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.025), seamMat);
+      lapel.position.set(lx, 1.66, 0.14);
+      lapel.rotation.z = lx > 0 ? 0.22 : -0.22;
       coatGroup.add(lapel);
     }
-    const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.02), lapelMat);
-    pocket.position.set(0.16, 1.05, 0.115);
-    coatGroup.add(pocket);
+    const placket = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.88, 0.015), seamMat);
+    placket.position.set(0, 1.12, 0.155);
+    coatGroup.add(placket);
+    for (const by of [1.42, 1.24, 1.06]) {
+      const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.012, 10), btnMat);
+      btn.rotation.x = Math.PI / 2;
+      btn.position.set(0.025, by, 0.16);
+      coatGroup.add(btn);
+    }
+    for (const px of [-0.18, 0.18]) {
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.19, 0.02), seamMat);
+      pocket.position.set(px, 0.98, 0.15);
+      coatGroup.add(pocket);
+    }
 
     const coatHit = new THREE.Mesh(
       new THREE.BoxGeometry(1.05, 1.55, 0.65),
@@ -993,109 +1343,119 @@ export class World3D {
     coatGroup.add(coatHit);
     scene.add(coatGroup);
 
-    // 3. CENTRAL RESEARCH BENCH & VERY ADVANCED SCIENTIFIC MICROSCOPE (z = -6.8)
-    const benchTopMat = new THREE.MeshStandardMaterial({ color: '#272c33', roughness: 0.35, metalness: 0.15 });
-    const benchBodyMat = new THREE.MeshStandardMaterial({ color: '#dde3ea', roughness: 0.6 });
+    // 3. SLEEK BLACK-GRANITE LAB BENCH & ZEISS-STYLE ADVANCED MICROSCOPE (z = -6.8)
+    const graniteMat = new THREE.MeshStandardMaterial({ color: '#1e2329', roughness: 0.22, metalness: 0.18 });
+    const benchBodyMat = new THREE.MeshStandardMaterial({ color: '#dce2e9', roughness: 0.55 });
 
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.94, 1.35), benchBodyMat);
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.94, 1.4), benchBodyMat);
     bench.position.set(0, 0.47, -6.8);
     bench.castShadow = true;
     bench.receiveShadow = true;
     scene.add(bench);
 
-    const benchTop = new THREE.Mesh(new THREE.BoxGeometry(3.92, 0.06, 1.44), benchTopMat);
+    const benchTop = new THREE.Mesh(new THREE.BoxGeometry(4.32, 0.06, 1.48), graniteMat);
     benchTop.position.set(0, 0.97, -6.8);
     benchTop.receiveShadow = true;
     scene.add(benchTop);
 
-    // Glass beakers & flasks flanking the microscope
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: '#d9f2ff',
+    // Realistic Glassware (Erlenmeyer flasks with glowing liquid + Petri dishes)
+    const clearGlass = new THREE.MeshPhysicalMaterial({
+      color: '#e2f5ff',
       transparent: true,
-      opacity: 0.48,
-      roughness: 0.08,
+      opacity: 0.42,
+      roughness: 0.05,
       metalness: 0.05,
+      clearcoat: 1.0,
     });
-    for (const [fx, fz, h] of [[-1.3, -6.7, 0.26], [-1.02, -6.95, 0.34], [1.22, -6.8, 0.30]]) {
-      const flask = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.11, h, 14), glassMat);
+    for (const [fx, fz, h] of [[-1.45, -6.7, 0.28], [-1.12, -6.95, 0.36], [1.32, -6.75, 0.30]]) {
+      const flask = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.115, h, 18), clearGlass);
       flask.position.set(fx, 1.0 + h / 2, fz);
       scene.add(flask);
+      const liq = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.085, 0.105, h * 0.36, 16),
+        new THREE.MeshStandardMaterial({ color: fx < 0 ? '#38bdf8' : '#34d399', roughness: 0.2 })
+      );
+      liq.position.set(fx, 1.0 + h * 0.19, fz);
+      scene.add(liq);
     }
 
-    // VERY ADVANCED MICROSCOPE (center of bench at 0, 1.0, -6.8)
+    // VERY ADVANCED SCIENTIFIC MICROSCOPE (centered on bench at 0, 1.0, -6.8)
     const scopeGroup = new THREE.Group();
     scopeGroup.position.set(0, 1.0, -6.8);
 
-    const chassisMat = new THREE.MeshStandardMaterial({ color: '#22272f', roughness: 0.32, metalness: 0.72 });
-    const chromeMat = new THREE.MeshStandardMaterial({ color: '#d8e0e8', roughness: 0.18, metalness: 0.92 });
-    const brassMat = new THREE.MeshStandardMaterial({ color: '#d4b46a', roughness: 0.28, metalness: 0.85 });
-    const glowStageMat = new THREE.MeshBasicMaterial({ color: '#8af0ff' });
+    const chassisMat = new THREE.MeshStandardMaterial({ color: '#1d2229', roughness: 0.28, metalness: 0.78 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: '#e2e9f0', roughness: 0.12, metalness: 0.95 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: '#dbb868', roughness: 0.22, metalness: 0.90 });
+    const glowStageMat = new THREE.MeshBasicMaterial({ color: '#9af4ff' });
 
-    // Heavy precision base
-    const sBase = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.11, 0.72), chassisMat);
+    const sBase = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.11, 0.74), chassisMat);
     sBase.position.set(0, 0.055, 0);
     sBase.castShadow = true;
     scopeGroup.add(sBase);
 
-    // Sweeping vertical optical column
-    const sCol = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.78, 0.22), chassisMat);
-    sCol.position.set(0, 0.48, -0.22);
+    const sCol = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.84, 0.22), chassisMat);
+    sCol.position.set(0, 0.50, -0.22);
     sCol.castShadow = true;
     scopeGroup.add(sCol);
 
-    // Upper optical arm cantilever
-    const sArm = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.16, 0.44), chassisMat);
-    sArm.position.set(0, 0.84, -0.06);
+    const sArm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.46), chassisMat);
+    sArm.position.set(0, 0.88, -0.05);
     scopeGroup.add(sArm);
 
-    // Illuminated precision glass specimen stage
-    const sStage = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.40), chassisMat);
-    sStage.position.set(0, 0.38, 0.06);
+    const sStage = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.04, 0.42), chassisMat);
+    sStage.position.set(0, 0.40, 0.06);
     scopeGroup.add(sStage);
 
-    const slideGlow = new THREE.Mesh(new THREE.CircleGeometry(0.085, 24), glowStageMat);
+    const slideGlow = new THREE.Mesh(new THREE.CircleGeometry(0.09, 28), glowStageMat);
     slideGlow.rotation.x = -Math.PI / 2;
-    slideGlow.position.set(0, 0.404, 0.06);
+    slideGlow.position.set(0, 0.424, 0.06);
     scopeGroup.add(slideGlow);
 
-    // Rotating Multi-Objective Turret + 3 Precision Objective Lenses
-    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.06, 20), chromeMat);
-    turret.position.set(0, 0.68, 0.06);
+    // Subtle vertical optical cyan light beam above specimen stage
+    const optBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.08, 0.24, 16, 1, true),
+      new THREE.MeshBasicMaterial({ color: '#78ebff', transparent: true, opacity: 0.22, side: THREE.DoubleSide })
+    );
+    optBeam.position.set(0, 0.54, 0.06);
+    scopeGroup.add(optBeam);
+
+    // Rotating Multi-Objective Turret + 3 Precision Objectives
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.145, 0.06, 24), chromeMat);
+    turret.position.set(0, 0.72, 0.06);
     scopeGroup.add(turret);
 
     for (let i = 0; i < 3; i++) {
       const ang = (i / 3) * Math.PI * 2;
-      const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.022, 0.18, 12), i === 0 ? brassMat : chromeMat);
-      lens.position.set(Math.sin(ang) * 0.065, 0.57, 0.06 + Math.cos(ang) * 0.065);
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.022, 0.18, 14), i === 0 ? brassMat : chromeMat);
+      lens.position.set(Math.sin(ang) * 0.065, 0.61, 0.06 + Math.cos(ang) * 0.065);
       scopeGroup.add(lens);
     }
 
-    // Dual Binocular Angled Eyepieces facing the player (+Z)
+    // Dual Binocular Angled Eyepieces
     for (const ex of [-0.055, 0.055]) {
-      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.28, 14), chromeMat);
-      tube.position.set(ex, 0.96, 0.16);
-      tube.rotation.x = 0.68;
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.30, 16), chromeMat);
+      tube.position.set(ex, 1.01, 0.17);
+      tube.rotation.x = 0.66;
       scopeGroup.add(tube);
 
-      const cup = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.008, 8, 16), chassisMat);
-      cup.position.set(ex, 1.07, 0.25);
-      cup.rotation.x = 0.68;
+      const cup = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.008, 10, 18), chassisMat);
+      cup.position.set(ex, 1.12, 0.26);
+      cup.rotation.x = 0.66;
       scopeGroup.add(cup);
     }
 
-    // Micrometer brass focus knobs on sides
     for (const kx of [-0.14, 0.14]) {
-      const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 16), brassMat);
+      const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.05, 18), brassMat);
       knob.rotation.z = Math.PI / 2;
-      knob.position.set(kx, 0.34, -0.20);
+      knob.position.set(kx, 0.35, -0.20);
       scopeGroup.add(knob);
     }
 
     const scopeHit = new THREE.Mesh(
-      new THREE.BoxGeometry(0.95, 1.25, 0.95),
+      new THREE.BoxGeometry(0.95, 1.30, 0.95),
       new THREE.MeshBasicMaterial({ visible: false })
     );
-    scopeHit.position.set(0, 0.62, 0);
+    scopeHit.position.set(0, 0.65, 0);
     scopeGroup.add(scopeHit);
     scene.add(scopeGroup);
 
@@ -1115,7 +1475,7 @@ export class World3D {
       },
       {
         mesh: scopeHit,
-        maxDist: 3.4,
+        maxDist: 3.5,
         getPrompt: () => (this.hasLabCoat ? '[E] Look Into Microscope' : '[E] Inspect Microscope (Put on Lab Coat first)'),
         onInteract: (cb) => {
           if (!this.hasLabCoat) {
@@ -1124,17 +1484,16 @@ export class World3D {
             return;
           }
           playSfx('click', { volume: 0.42 });
-          // Smoothly lean camera down into the binocular eyepieces
           this.camAnim = {
             t: 0,
-            dur: 0.85,
+            dur: 0.9,
             lockLook: true,
             fromPos: this.pos.clone(),
-            toPos: new THREE.Vector3(0, 2.04, -6.22),
+            toPos: new THREE.Vector3(0, 2.08, -6.24),
             fromYaw: this.yaw,
             toYaw: 0,
             fromPitch: this.pitch,
-            toPitch: -0.45,
+            toPitch: -0.46,
             onDone: () => cb.onLookMicroscope(),
           };
         },
@@ -1148,13 +1507,12 @@ export class World3D {
     this.pitch = -0.04;
 
     if (fromWhiteout) {
-      // Start pressed close against the pure white lab coat fabric, then slowly zoom out!
-      this.pos.set(0, 1.48, -1.72);
+      this.pos.set(0, 1.48, -1.78);
       this.camAnim = {
         t: 0,
         dur: 2.35,
         lockLook: true,
-        fromPos: new THREE.Vector3(0, 1.48, -1.72),
+        fromPos: new THREE.Vector3(0, 1.48, -1.78),
         toPos: new THREE.Vector3(0, this.eyeHeight, 1.65),
         fromYaw: 0, toYaw: 0,
         fromPitch: -0.02, toPitch: -0.05,
@@ -1165,51 +1523,53 @@ export class World3D {
   }
 
   /* ========================================================================
-     ACT V: THE ATOM — Microscope View -> Glass Cracks -> Fall -> Land on Electron!
+     ACT V: THE ATOM — Volumetric Luminous Nucleus + Orbiting Walkable Electron
      ======================================================================== */
   buildAtomScene({ fromMicroscope = false } = {}) {
     this.surface = 'quantum';
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#040712');
-    scene.fog = new THREE.FogExp2('#040712', 0.0055);
+    scene.background = new THREE.Color('#030610');
+    scene.environment = this.envTex;
+    scene.environmentIntensity = 0.35;
+    scene.fog = new THREE.FogExp2('#030610', 0.0045);
 
-    // Radiant quantum lighting from the central Atomic Nucleus
-    const ambient = new THREE.AmbientLight('#486898', 0.72);
+    const ambient = new THREE.AmbientLight('#46689c', 0.72);
     scene.add(ambient);
 
-    const nucleusLight = new THREE.PointLight('#ffcf78', 4.5, 140, 1.1);
+    const nucleusLight = new THREE.PointLight('#ffcf78', 5.2, 160, 1.05);
     nucleusLight.position.set(0, 0, 0);
     scene.add(nucleusLight);
 
-    const rimLight = new THREE.DirectionalLight('#6ae2ff', 1.25);
+    const rimLight = new THREE.DirectionalLight('#6ae2ff', 1.3);
     rimLight.position.set(25, 35, 20);
     scene.add(rimLight);
 
-    // 1. COLOSSAL PULSING ATOMIC NUCLEUS at (0, 0, 0)
+    // 1. COLOSSAL PULSING ATOMIC NUCLEUS WITH ADDITIVE VOLUMETRIC CORONA SPRITE
     const nucleusGroup = new THREE.Group();
-    const protonMat = new THREE.MeshStandardMaterial({
-      color: '#ff944d',
-      emissive: '#ff6a1a',
-      emissiveIntensity: 0.95,
-      roughness: 0.25,
-      metalness: 0.2,
+    const protonMat = new THREE.MeshPhysicalMaterial({
+      color: '#ff9648',
+      emissive: '#ff6414',
+      emissiveIntensity: 1.05,
+      roughness: 0.18,
+      metalness: 0.15,
+      clearcoat: 0.9,
     });
-    const neutronMat = new THREE.MeshStandardMaterial({
-      color: '#6bb8ff',
-      emissive: '#2266dd',
-      emissiveIntensity: 0.75,
-      roughness: 0.3,
-      metalness: 0.3,
+    const neutronMat = new THREE.MeshPhysicalMaterial({
+      color: '#6ec0ff',
+      emissive: '#1e66e6',
+      emissiveIntensity: 0.85,
+      roughness: 0.22,
+      metalness: 0.25,
+      clearcoat: 0.9,
     });
 
-    // Tightly packed spherical cluster of 28 protons & neutrons
-    for (let i = 0; i < 28; i++) {
-      const phi = Math.acos(1 - (2 * (i + 0.5)) / 28);
+    for (let i = 0; i < 30; i++) {
+      const phi = Math.acos(1 - (2 * (i + 0.5)) / 30);
       const theta = Math.PI * (1 + Math.sqrt(5)) * i;
-      const rad = i < 6 ? 1.4 : 3.2;
+      const rad = i < 6 ? 1.4 : 3.25;
       const orb = new THREE.Mesh(
-        new THREE.SphereGeometry(1.75, 20, 20),
+        new THREE.SphereGeometry(1.75, 22, 22),
         i % 2 === 0 ? protonMat : neutronMat
       );
       orb.position.set(
@@ -1220,33 +1580,34 @@ export class World3D {
       nucleusGroup.add(orb);
     }
 
-    // Soft glowing aura around the nucleus
-    const aura = new THREE.Mesh(
-      new THREE.SphereGeometry(6.8, 24, 24),
-      new THREE.MeshBasicMaterial({
-        color: '#ffbe6b',
+    // Soft additive volumetric corona glow (NO flat dark circle!)
+    const corona = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.textures.glowWarm,
         transparent: true,
-        opacity: 0.14,
-        side: THREE.BackSide,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
       })
     );
-    nucleusGroup.add(aura);
+    corona.scale.set(24, 24, 1);
+    nucleusGroup.add(corona);
     scene.add(nucleusGroup);
 
-    // 2. THREE MASSIVE GLOWING ORBITAL RINGS
+    // 2. THREE LUMINOUS QUANTUM ORBITAL RINGS + GLOWING SIBLING ELECTRONS
     const orbitRadius = 26;
     const ringMat = new THREE.MeshBasicMaterial({
-      color: '#5ad8ff',
+      color: '#5cdcff',
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.36,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
     });
 
-    // Primary horizontal orbital ring (YOUR electron orbits along this ring!)
-    const mainRing = new THREE.Mesh(new THREE.TorusGeometry(orbitRadius, 0.11, 12, 128), ringMat);
+    const mainRing = new THREE.Mesh(new THREE.TorusGeometry(orbitRadius, 0.10, 12, 140), ringMat);
     mainRing.rotation.x = Math.PI / 2;
     scene.add(mainRing);
 
-    // Two dramatic tilted sibling orbital rings
     const siblingConfigs = [
       { rotX: Math.PI / 2 + 0.82, rotZ: 0.55, speed: 0.42, angle: 1.2 },
       { rotX: Math.PI / 2 - 0.78, rotZ: -0.62, speed: -0.35, angle: 3.7 },
@@ -1256,43 +1617,63 @@ export class World3D {
     for (const cfg of siblingConfigs) {
       const pivot = new THREE.Group();
       pivot.rotation.set(cfg.rotX, 0, cfg.rotZ);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(orbitRadius, 0.08, 10, 120), ringMat);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(orbitRadius, 0.08, 10, 128), ringMat);
       pivot.add(ring);
 
+      const eWrap = new THREE.Group();
       const eMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(1.6, 20, 20),
-        new THREE.MeshStandardMaterial({
-          color: '#9bf2ff',
+        new THREE.SphereGeometry(1.55, 22, 22),
+        new THREE.MeshPhysicalMaterial({
+          color: '#aaf6ff',
           emissive: '#38c8ff',
-          emissiveIntensity: 1.1,
-          roughness: 0.2,
+          emissiveIntensity: 1.2,
+          roughness: 0.12,
+          clearcoat: 1.0,
         })
       );
-      pivot.add(eMesh);
+      eWrap.add(eMesh);
+      const eGlow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: this.textures.glowCyan,
+          transparent: true,
+          opacity: 0.75,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      eGlow.scale.set(7.5, 7.5, 1);
+      eWrap.add(eGlow);
+
+      pivot.add(eWrap);
       scene.add(pivot);
-      siblingElectrons.push({ mesh: eMesh, angle: cfg.angle, speed: cfg.speed });
+      siblingElectrons.push({ mesh: eWrap, angle: cfg.angle, speed: cfg.speed });
     }
 
-    // 3. YOUR ORBITING ELECTRON SPHERE (curved, walkable, glowing cyan-silver world!)
+    // 3. YOUR ORBITING WALKABLE ELECTRON SPHERE
     const electronRadius = 4.6;
     const playerElectron = new THREE.Group();
     const eSphere = new THREE.Mesh(
-      new THREE.SphereGeometry(electronRadius, 40, 32),
-      new THREE.MeshStandardMaterial({
+      new THREE.SphereGeometry(electronRadius, 48, 36),
+      new THREE.MeshPhysicalMaterial({
         map: this.textures.electron,
         emissive: '#1e78b8',
-        emissiveIntensity: 0.45,
-        roughness: 0.32,
+        emissiveIntensity: 0.5,
+        roughness: 0.24,
         metalness: 0.42,
+        clearcoat: 0.85,
       })
     );
-    eSphere.receiveShadow = true;
     playerElectron.add(eSphere);
 
-    // Subtle luminous equatorial energy ring around your electron
     const eHalo = new THREE.Mesh(
-      new THREE.TorusGeometry(electronRadius + 0.28, 0.05, 8, 64),
-      new THREE.MeshBasicMaterial({ color: '#9cf4ff', transparent: true, opacity: 0.55 })
+      new THREE.TorusGeometry(electronRadius + 0.30, 0.055, 10, 72),
+      new THREE.MeshBasicMaterial({
+        color: '#a2f6ff',
+        transparent: true,
+        opacity: 0.62,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
     );
     eHalo.rotation.x = Math.PI / 2;
     playerElectron.add(eHalo);
@@ -1300,11 +1681,12 @@ export class World3D {
     // Return-to-House Quantum Beacon on the far rim of the electron
     const beacon = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.42, 0),
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: '#fff4d4',
         emissive: '#ffd27a',
-        emissiveIntensity: 1.1,
-        roughness: 0.15,
+        emissiveIntensity: 1.2,
+        roughness: 0.1,
+        clearcoat: 1.0,
       })
     );
     beacon.position.set(0, electronRadius + 0.72, -1.9);
@@ -1329,11 +1711,11 @@ export class World3D {
       },
     });
 
-    // 4. Shimmering Quantum Starfield / Subatomic Field Particles
-    const starCount = 700;
+    // 4. Soft Bokeh Quantum Field Particles
+    const starCount = 750;
     const starPositions = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i++) {
-      const r = 45 + Math.random() * 140;
+      const r = 42 + Math.random() * 145;
       const th = Math.random() * Math.PI * 2;
       const ph = Math.acos(2 * Math.random() - 1);
       starPositions[i * 3] = r * Math.sin(ph) * Math.cos(th);
@@ -1344,7 +1726,15 @@ export class World3D {
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
     const stars = new THREE.Points(
       starGeo,
-      new THREE.PointsMaterial({ color: '#9ee8ff', size: 0.55, transparent: true, opacity: 0.72 })
+      new THREE.PointsMaterial({
+        map: this.textures.glowCyan,
+        color: '#b8f0ff',
+        size: 1.4,
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
     );
     scene.add(stars);
 
@@ -1365,7 +1755,6 @@ export class World3D {
       fallStartPos: new THREE.Vector3(0, 48, 22),
     };
 
-    // Place electron at starting orbital angle
     playerElectron.position.set(
       Math.cos(this.atomState.orbitAngle) * orbitRadius,
       0,
@@ -1373,18 +1762,15 @@ export class World3D {
     );
 
     if (fromMicroscope) {
-      // Hovering high above the atom inside the circular microscope eyepiece!
       this.camera.position.set(0, 48, 22);
       this.camera.lookAt(0, 0, 0);
     } else {
-      // Direct jump via Dimensions menu -> stand right on the orbiting electron facing the Nucleus!
       this.eyeHeight = 1.65;
       this.yaw = Math.atan2(playerElectron.position.x, playerElectron.position.z);
       this.pitch = -0.14;
     }
   }
 
-  /** Triggered by app.js right as the microscope lens shatters open! */
   triggerAtomFall() {
     if (!this.atomState) return;
     this.atomState.phase = 'falling';
@@ -1399,22 +1785,14 @@ export class World3D {
     this.time += dt;
     if (!this.scene) return { prompt: null };
 
-    // Gentle cloud drift on the Mountaintop
-    if (this.activeDim === 'mountain' && this.cloudGroup) {
-      this.cloudGroup.rotation.y += dt * 0.008;
-    }
-
-    // Animate Atom & handle Microscope -> Falling -> Standing on Electron!
     if (this.activeDim === 'atom' && this.atomState) {
       return this.updateAtom(dt, input, callbacks);
     }
 
-    // Handle choreographed camera animations (stepping out of house, pulling back from lab coat, leaning into microscope)
     if (this.camAnim) {
       const a = this.camAnim;
       a.t += dt;
       const u = clamp(a.t / a.dur, 0, 1);
-      // Smooth cubic ease-in-out
       const ease = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
       this.pos.lerpVectors(a.fromPos, a.toPos, ease);
       this.yaw = lerp(a.fromYaw, a.toYaw, ease);
@@ -1432,7 +1810,6 @@ export class World3D {
       return { prompt: null };
     }
 
-    // Standard smooth first-person movement (Acts II, III, IV)
     const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
 
@@ -1453,7 +1830,6 @@ export class World3D {
     this.pos.x = clamp(this.pos.x + this.vel.x * dt, this.bounds.minX, this.bounds.maxX);
     this.pos.z = clamp(this.pos.z + this.vel.z * dt, this.bounds.minZ, this.bounds.maxZ);
 
-    // Subtle elevation adjustment on the Street porch steps
     let groundY = 0;
     if (this.activeDim === 'street' && this.pos.z > 2.95) {
       groundY = 0.36;
@@ -1461,7 +1837,6 @@ export class World3D {
       groundY = 0.18;
     }
 
-    // Natural head bob & varied real surface footsteps
     const horizSpeed = Math.hypot(this.vel.x, this.vel.z);
     let bobY = 0;
     if (horizSpeed > 0.35) {
@@ -1489,7 +1864,6 @@ export class World3D {
   updateAtom(dt, input, callbacks) {
     const st = this.atomState;
 
-    // Spin nucleus & orbit sibling electrons
     st.nucleusGroup.rotation.y += dt * 0.42;
     st.nucleusGroup.rotation.x += dt * 0.18;
     const pulse = 1 + Math.sin(this.time * 2.6) * 0.035;
@@ -1505,17 +1879,13 @@ export class World3D {
       );
     }
 
-    // Orbit YOUR electron smoothly around the Nucleus
     st.orbitAngle += dt * st.orbitSpeed;
     const ex = Math.cos(st.orbitAngle) * st.orbitRadius;
     const ez = Math.sin(st.orbitAngle) * st.orbitRadius;
     st.playerElectron.position.set(ex, 0, ez);
-
-    // Orient electron slightly toward the nucleus
     st.playerElectron.rotation.y = -st.orbitAngle;
 
     if (st.phase === 'microscope') {
-      // Looking down into the glowing atom through the microscope lens
       const sway = Math.sin(this.time * 0.7) * 1.2;
       this.camera.position.set(sway, 46, 20);
       this.camera.lookAt(0, 0, 0);
@@ -1527,16 +1897,13 @@ export class World3D {
       st.fallT += dt;
       const dur = 2.15;
       const u = clamp(st.fallT / dur, 0, 1);
-      // Accelerating fall with smooth landing cushion at the very end
       const ease = u < 0.78 ? Math.pow(u / 0.78, 2.2) * 0.88 : 0.88 + (1 - Math.pow(1 - (u - 0.78) / 0.22, 3)) * 0.12;
       const landingPos = new THREE.Vector3(ex, st.electronRadius + 1.65, ez);
       this.camera.position.lerpVectors(st.fallStartPos, landingPos, ease);
 
-      // Dramatic FOV stretch while falling!
-      this.camera.fov = 64 + Math.sin(u * Math.PI) * 24;
+      this.camera.fov = 62 + Math.sin(u * Math.PI) * 26;
       this.camera.updateProjectionMatrix();
 
-      // Gaze smoothly transitions from looking down at the electron to looking out at the colossal Nucleus
       const lookTarget = new THREE.Vector3().lerpVectors(
         new THREE.Vector3(ex, st.electronRadius, ez),
         new THREE.Vector3(0, 2.5, 0),
@@ -1547,7 +1914,7 @@ export class World3D {
 
       if (u >= 1) {
         st.phase = 'landed';
-        this.camera.fov = 64;
+        this.camera.fov = 62;
         this.camera.updateProjectionMatrix();
         this.yaw = Math.atan2(ex, ez);
         this.pitch = -0.10;
@@ -1558,7 +1925,6 @@ export class World3D {
       return { prompt: null };
     }
 
-    // PHASE: 'landed' — Walk freely across the curved top surface of the orbiting Electron!
     const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     const move = new THREE.Vector3();
@@ -1571,7 +1937,6 @@ export class World3D {
       move.normalize().multiplyScalar(2.6);
       st.localX += move.x * dt;
       st.localZ += move.z * dt;
-      // Keep player safely on the curved upper cap of the electron sphere
       const r2 = Math.hypot(st.localX, st.localZ);
       const maxCap = 2.35;
       if (r2 > maxCap) {
@@ -1619,7 +1984,6 @@ export class World3D {
         continue;
       }
 
-      // Generous proximity fallback when facing generally toward the object
       const worldPos = new THREE.Vector3();
       item.mesh.getWorldPosition(worldPos);
       const d = camPos.distanceTo(worldPos);

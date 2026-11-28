@@ -1,6 +1,8 @@
 /* ==========================================================================
-   sfx.js — 100% Real Recorded Foley & Dimension-Shifting Music Engine
-   ZERO JS/WebAudio synthesized oscillators — every sound is a real audio file.
+   sfx.js — 100% Real Recorded Foley & Subtle Piano Score
+   ZERO JS/WebAudio synthesized oscillators.
+   Subtle continuous felt-piano music plays gently and only shifts smoothly
+   during major perspective moments (Mountaintop summit & Quantum Atom).
    ========================================================================== */
 
 const SFX_FILES = {
@@ -50,12 +52,10 @@ const FOOTSTEP_GROUPS = {
   ],
 };
 
-const MUSIC_FILES = {
-  house:    { src: 'audio/music_house.mp3',    targetVol: 0.28 },
-  street:   { src: 'audio/music_street.mp3',   targetVol: 0.26 },
-  mountain: { src: 'audio/music_mountain.mp3', targetVol: 0.34 },
-  lab:      { src: 'audio/music_lab.mp3',      targetVol: 0.28 },
-  atom:     { src: 'audio/music_atom.mp3',     targetVol: 0.34 },
+// Two cohesive piano moods: subtle continuous felt piano, and deeper dramatic shift for huge moments
+const PIANO_TRACKS = {
+  subtle: { src: 'audio/piano_subtle.mp3', targetVol: 0.24 },
+  climax: { src: 'audio/piano_climax.mp3', targetVol: 0.30 },
 };
 
 const pools = new Map();
@@ -63,7 +63,7 @@ const stepPools = new Map();
 const lastStepIdx = new Map();
 const musicTracks = new Map();
 
-let activeMusicKey = null;
+let activeMood = null;
 let muted = false;
 let fadeRaf = null;
 
@@ -94,7 +94,7 @@ function ensureStepPools() {
 
 function ensureMusicTracks() {
   if (musicTracks.size) return;
-  for (const [key, cfg] of Object.entries(MUSIC_FILES)) {
+  for (const [key, cfg] of Object.entries(PIANO_TRACKS)) {
     const a = new Audio(cfg.src);
     a.loop = true;
     a.preload = 'auto';
@@ -108,7 +108,7 @@ export function setMuted(v) {
   for (const [key, track] of musicTracks.entries()) {
     if (muted) {
       track.audio.volume = 0;
-    } else if (key === activeMusicKey) {
+    } else if (key === activeMood) {
       track.audio.volume = track.currentVol;
       if (track.audio.paused) {
         const p = track.audio.play();
@@ -139,8 +139,7 @@ export function playSfx(name, { volume = 0.45, pitchVar = 0.06 } = {}) {
   } catch (_) {}
 }
 
-/** Plays a non-repeating real footstep sample matched to the surface material. */
-export function playFootstep(surface = 'wood', { volume = 0.30 } = {}) {
+export function playFootstep(surface = 'wood', { volume = 0.28 } = {}) {
   if (muted) return;
   ensureStepPools();
   const variants = stepPools.get(surface) || stepPools.get('wood');
@@ -162,19 +161,35 @@ export function playFootstep(surface = 'wood', { volume = 0.30 } = {}) {
     a.currentTime = 0;
     const volJitter = 0.88 + Math.random() * 0.24;
     a.volume = Math.max(0, Math.min(1, volume * volJitter));
-    a.playbackRate = 0.93 + Math.random() * 0.14;
+    a.playbackRate = 0.94 + Math.random() * 0.12;
     const p = a.play();
     if (p && typeof p.catch === 'function') p.catch(() => {});
   } catch (_) {}
 }
 
-/** Smoothly crossfades background music when entering a new dimension. */
+/**
+ * Subtle continuous piano music:
+ * - 'house', 'street', 'lab' share the continuous subtle felt-piano track
+ *   so it flows uninterrupted without jarring changes.
+ * - 'mountain' and 'atom' smoothly crossfade to the dramatic climax piano
+ *   only when huge reality-shifting moments occur!
+ */
 export function setDimensionMusic(dimKey) {
   ensureMusicTracks();
-  if (!musicTracks.has(dimKey)) return;
-  activeMusicKey = dimKey;
+  const nextMood = (dimKey === 'mountain' || dimKey === 'atom') ? 'climax' : 'subtle';
 
-  const targetTrack = musicTracks.get(dimKey);
+  // If already playing this exact mood, keep flowing uninterrupted!
+  if (activeMood === nextMood) {
+    const tr = musicTracks.get(nextMood);
+    if (!muted && tr && tr.audio.paused) {
+      const p = tr.audio.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+    return;
+  }
+
+  activeMood = nextMood;
+  const targetTrack = musicTracks.get(nextMood);
   if (!muted && targetTrack.audio.paused) {
     const p = targetTrack.audio.play();
     if (p && p.catch) p.catch(() => {});
@@ -189,21 +204,19 @@ export function setDimensionMusic(dimKey) {
     let stillMoving = false;
 
     for (const [key, track] of musicTracks.entries()) {
-      const goal = key === activeMusicKey ? track.targetVol : 0;
-      const speed = key === activeMusicKey ? 0.18 : 0.24;
-      if (Math.abs(track.currentVol - goal) > 0.004) {
+      const goal = key === activeMood ? track.targetVol : 0;
+      const speed = key === activeMood ? 0.11 : 0.14; // Very gentle ~2.2s musical crossfade
+      if (Math.abs(track.currentVol - goal) > 0.003) {
         stillMoving = true;
-        if (track.currentVol < goal) {
-          track.currentVol = Math.min(goal, track.currentVol + dt * speed);
-        } else {
-          track.currentVol = Math.max(goal, track.currentVol - dt * speed);
-        }
+        track.currentVol = track.currentVol < goal
+          ? Math.min(goal, track.currentVol + dt * speed)
+          : Math.max(goal, track.currentVol - dt * speed);
       } else {
         track.currentVol = goal;
       }
 
       track.audio.volume = muted ? 0 : Math.max(0, Math.min(1, track.currentVol));
-      if (track.currentVol <= 0.001 && key !== activeMusicKey && !track.audio.paused) {
+      if (track.currentVol <= 0.001 && key !== activeMood && !track.audio.paused) {
         track.audio.pause();
       }
     }
