@@ -212,14 +212,14 @@ html, body {
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
 }
 
-/* Pure Black Title Screen — ONLY the PERSPECTIVE logo, click to zoom into the CRT TV! */
+/* Pure #000000 Void Title Screen — 11 Individually Suspended Floating Letters */
 .title-screen {
   position: fixed;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #060608;
+  background: #000000;
   z-index: 40;
   cursor: pointer;
   overflow: hidden;
@@ -232,27 +232,55 @@ html, body {
 }
 
 .title-zoom-wrap {
-  width: min(94vw, 1320px);
-  aspect-ratio: 16 / 9;
   display: flex;
   align-items: center;
   justify-content: center;
-  /* Exact center of the glowing CRT TV 'E' letter inside title-logo.jpg */
-  transform-origin: 19% 50%;
+  transform-origin: 18% 50%;
   transform: scale(1);
-  transition: transform 2.1s cubic-bezier(0.42, 0, 0.18, 1), filter 2.1s ease;
+  transition: transform 2.2s cubic-bezier(0.42, 0, 0.16, 1), filter 2.2s ease;
 }
 
-.title-logo-img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+.title-letters-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(2px, 0.55vw, 8px);
+  padding: 0 3vw;
+  max-width: 96vw;
+}
+
+.t-letter {
+  height: clamp(68px, 14.5vw, 200px);
+  width: auto;
   display: block;
-  mix-blend-mode: lighten;
+  object-fit: contain;
+  will-change: transform;
+  animation: letterFloat var(--dur, 5.8s) ease-in-out var(--del, 0s) infinite alternate;
+}
+
+.t-letter-tv {
+  filter: drop-shadow(0 0 18px rgba(190, 240, 212, 0.28));
+  animation:
+    letterFloat var(--dur, 6.2s) ease-in-out var(--del, 0s) infinite alternate,
+    tvPulse 3.6s ease-in-out infinite alternate;
+}
+
+@keyframes letterFloat {
+  0%   { transform: translateY(calc(var(--dy, -5px) * -0.7)) rotate(calc(var(--rot, 0.6deg) * -0.6)); }
+  100% { transform: translateY(var(--dy, -5px)) rotate(var(--rot, 0.6deg)); }
+}
+
+@keyframes tvPulse {
+  0%   { filter: drop-shadow(0 0 14px rgba(185, 240, 210, 0.22)); }
+  100% { filter: drop-shadow(0 0 28px rgba(205, 250, 224, 0.48)); }
+}
+
+.title-screen.zooming .t-letter {
+  animation-play-state: paused;
 }
 
 .title-screen.zooming .title-zoom-wrap {
-  transform: scale(15.5);
+  transform: scale(16.5);
   filter: brightness(1.35);
 }
 

@@ -177,6 +177,17 @@ function startGame() {
   if (started || starting) return;
   starting = true;
 
+  // Target the exact center of the glowing CRT TV 'E' letter dynamically!
+  const wrap = document.getElementById('title-zoom-wrap');
+  const tvEl = document.getElementById('title-crt-e');
+  if (wrap && tvEl) {
+    const wr = wrap.getBoundingClientRect();
+    const tr = tvEl.getBoundingClientRect();
+    const ox = ((tr.left + tr.width * 0.5 - wr.left) / wr.width) * 100;
+    const oy = ((tr.top + tr.height * 0.5 - wr.top) / wr.height) * 100;
+    wrap.style.transformOrigin = `${ox.toFixed(2)}% ${oy.toFixed(2)}%`;
+  }
+
   // Slowly zoom straight into the CRT TV letter 'E'
   titleScreen.classList.add('zooming');
 
