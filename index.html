@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Perspective</title>
+  <meta name="description" content="A surreal minimalist journey through 2D pixel art, a glowing CRT television, first-person 3D rooms, living blueprints, forced-perspective illusions, and realistic 3D horizons." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css?v=1" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="stage">
+    <!-- 3D Three.js World Canvas (Dimensions II, IV, V & TV Pull-Out Transition) -->
+    <canvas id="canvas-3d" aria-label="Perspective 3D World"></canvas>
+
+    <!-- 2D Crisp Pixel House & Blueprint Overlay Canvas (Dimensions I & III) -->
+    <canvas id="canvas-2d" aria-label="Perspective 2D Dimension"></canvas>
+
+    <!-- Cinematic Transition Veil -->
+    <div id="transition-veil"></div>
+
+    <!-- Minimalist Crosshair (3D First-Person only) -->
+    <div id="crosshair" hidden></div>
+
+    <!-- Top-left subtle dimension indicator -->
+    <header class="hud-top" id="hud-top" hidden>
+      <div class="dim-pill">
+        <span class="dim-num" id="dim-num">I</span>
+        <span class="dim-name" id="dim-name">The House</span>
+      </div>
+      <div class="hud-right">
+        <button type="button" class="hud-btn" id="btn-chapters" title="Jump to any dimension (Tab)">Dimensions</button>
+        <button type="button" class="hud-btn" id="btn-mute" title="Toggle Audio">🔊</button>
+      </div>
+    </header>
+
+    <!-- Subtle bottom-center narrative whisper & interaction prompt -->
+    <div class="bottom-hud" id="bottom-hud" hidden>
+      <p class="story-line" id="story-line"></p>
+      <div class="interact-prompt" id="interact-prompt" hidden></div>
+      <div class="controls-hint" id="controls-hint">A / D Move · E Interact</div>
+    </div>
+
+    <!-- Atmospheric Title Screen Overlay -->
+    <div class="title-screen" id="title-screen">
+      <div class="title-inner">
+        <p class="title-eyebrow">A JOURNEY ACROSS DIMENSIONS</p>
+        <h1 class="title-word">Perspective</h1>
+        <p class="title-sub">Start inside a quiet pixel house. Step through the door.</p>
+        <button type="button" class="start-btn" id="btn-start">Begin</button>
+      </div>
+    </div>
+
+    <!-- Dimension Selector / Pause Overlay (Tab or Dimensions button) -->
+    <div class="chapters-modal" id="chapters-modal" hidden>
+      <div class="chapters-card">
+        <div class="chapters-head">
+          <h2>Dimensions</h2>
+          <button type="button" class="hud-btn" id="btn-close-chapters">Resume</button>
+        </div>
+        <div class="chapters-list" id="chapters-list">
+          <button type="button" class="chapter-item" data-dim="house">
+            <span class="ch-num">I</span>
+            <div><strong>The House</strong><span>2D Pixel Art · Stick Figure</span></div>
+          </button>
+          <button type="button" class="chapter-item" data-dim="room">
+            <span class="ch-num">II</span>
+            <div><strong>The Room</strong><span>Step out of the CRT TV into First-Person 3D</span></div>
+          </button>
+          <button type="button" class="chapter-item" data-dim="blueprint">
+            <span class="ch-num">III</span>
+            <div><strong>The Blueprint</strong><span>Top-Down Architectural Drafting World</span></div>
+          </button>
+          <button type="button" class="chapter-item" data-dim="corridor">
+            <span class="ch-num">IV</span>
+            <div><strong>The Corridor</strong><span>Forced-Perspective Scaling Illusion</span></div>
+          </button>
+          <button type="button" class="chapter-item" data-dim="horizon">
+            <span class="ch-num">V</span>
+            <div><strong>The Horizon</strong><span>Realistic Sunlit 3D Gallery of All Worlds</span></div>
+          </button>
+        </div>
+        <p class="chapters-tip">In 3D: click canvas to lock mouse look (or drag to look) · WASD move · Space jump · E interact</p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js?v=1"></script>
+</body>
+</html>
