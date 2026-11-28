@@ -365,21 +365,21 @@ export class PixelHouse {
     const shoulderX = x;
     const shoulderY = y - 18 - bob;
 
-    // Foot positions smoothly orbiting beneath hip
-    const swing = Math.sin(phase) * 4.5 * blend;
-    const liftL = Math.max(0, Math.cos(phase)) * 2.2 * blend;
-    const liftR = Math.max(0, -Math.cos(phase)) * 2.2 * blend;
+    // Foot positions: lifted foot ALWAYS swings forward in `dir`, planted foot pushes backward!
+    const swing = Math.sin(phase) * 4.5 * blend * dir;
+    const liftR = Math.max(0, Math.cos(phase)) * 2.4 * blend;
+    const liftL = Math.max(0, -Math.cos(phase)) * 2.4 * blend;
 
-    const footLX = hipX - 1.5 - swing;
+    const footLX = hipX - swing;
     const footLY = y - 1 - liftL;
-    const footRX = hipX + 1.5 + swing;
+    const footRX = hipX + swing;
     const footRY = y - 1 - liftR;
 
-    // Hand positions swinging in natural counter-phase to legs
-    const armSwing = Math.sin(phase) * 4.0 * blend;
-    const handLX = shoulderX - 3 + armSwing;
+    // Arms swing in natural counter-phase to legs
+    const armSwing = Math.sin(phase) * 3.8 * blend * dir;
+    const handLX = shoulderX + armSwing;
     const handLY = shoulderY + 6 - Math.abs(armSwing) * 0.25;
-    const handRX = shoulderX + 3 - armSwing;
+    const handRX = shoulderX - armSwing;
     const handRY = shoulderY + 6 - Math.abs(armSwing) * 0.25;
 
     // Ground shadow

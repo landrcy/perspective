@@ -765,22 +765,30 @@ html, body {
   position: relative;
   z-index: 2;
   animation: tvPulse 3.6s ease-in-out infinite alternate;
-  mix-blend-mode: screen;
-  opacity: 0.72;
+  transition: opacity 1.15s ease 0.35s;
 }
 
 #title-tv-canvas {
   position: absolute;
-  top: 18%;
-  left: 14%;
-  width: 72%;
-  height: 64%;
-  border-radius: 16%;
+  top: 23%;
+  left: 20%;
+  width: 60%;
+  height: 54%;
+  border-radius: 14%;
   z-index: 1;
+  opacity: 0;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  filter: contrast(1.06) brightness(0.96) saturate(0.92);
-  box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.75);
+  transition: opacity 0.9s ease 0.15s;
+}
+
+.title-screen.zooming #title-tv-canvas {
+  opacity: 1;
+  z-index: 3;
+}
+
+.title-screen.zooming .t-letter-tv-wrap .t-letter-tv {
+  opacity: 0.18;
 }
 
 .t-letter-tv {
